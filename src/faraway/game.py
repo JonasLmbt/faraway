@@ -401,3 +401,61 @@ def final_scores(state: GameState) -> list[int]:
     For the per-card breakdown, call score_player() directly.
     """
     return [score_player(p.played, p.sanctuaries).total for p in state.players]
+
+
+# --------------------------------------------------------------------------
+# What a single player is allowed to see
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Observation:
+    """Everything ONE player knows at a decision point – and nothing more.
+
+    Bots and the terminal UI only ever receive an Observation, never the
+    GameState. That guarantees a bot cannot cheat by looking at other
+    players' hands or at the order of the decks.
+
+    player_index:        who is looking (index into `played` / `sanctuaries`)
+    round:               current round, 1..8
+    hand:                my own hand
+    played:              every player's row (public: regions are face up)
+    sanctuaries:         every player's kept sanctuaries (public)
+    market:              the face-up market
+    region_deck_size:    how many regions are left (but not which)
+    sanctuary_deck_size: how many sanctuaries are left (but not which)
+
+    Tuples instead of lists: an Observation is a snapshot and must not be
+    changed by whoever receives it.
+    """
+
+    player_index: int
+    round: int
+    hand: tuple[Region, ...]
+    played: tuple[tuple[Region, ...], ...]
+    sanctuaries: tuple[tuple[Sanctuary, ...], ...]
+    market: tuple[Region, ...]
+    region_deck_size: int
+    sanctuary_deck_size: int
+
+    @property
+    def my_played(self) -> tuple[Region, ...]:
+        return self.played[self.player_index]
+
+    @property
+    def my_sanctuaries(self) -> tuple[Sanctuary, ...]:
+        return self.sanctuaries[self.player_index]
+
+
+def observe(state: GameState, player_index: int) -> Observation:
+    """Build the Observation for one player from the full state."""
+    return Observation(
+        player_index=player_index,
+        round=state.round,
+        hand=tuple(state.players[player_index].hand),
+        played=tuple(tuple(p.played) for p in state.players),
+        sanctuaries=tuple(tuple(p.sanctuaries) for p in state.players),
+        market=tuple(state.market),
+        region_deck_size=len(state.region_deck),
+        sanctuary_deck_size=len(state.sanctuary_deck),
+    )

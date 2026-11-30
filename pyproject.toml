@@ -9,6 +9,9 @@ description = "Engine, bots and online server for a Faraway-style card game"
 requires-python = ">=3.11"
 dependencies = ["openpyxl>=3.1"]
 
+[project.scripts]
+faraway = "faraway.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
