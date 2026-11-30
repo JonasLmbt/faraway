@@ -55,3 +55,6 @@ python -m faraway.arena --bots random,greedy --games 1000 --jobs 4
 ```
 
 Neue Bots in `BOTS` in `src/faraway/arena.py` eintragen.
+
+Nächster Bot: `src/faraway/bots/heuristic_bot.py`, Tests in `tests/test_heuristic_bot.py`,
+messen mit `--bots greedy,heuristic`.

@@ -11,7 +11,7 @@ POST /api/rooms/<CODE>/join {"name"}  -> {"code", "token"}   take a free seat
 WS   /ws/<CODE>?token=...   live connection to a room
 
 Messages from the browser over the WebSocket ({"action": ..., ...}):
-    add_bot | remove_seat(seat) | start | choose(card) | takeover(seat) | lobby
+    add_bot(kind) | remove_seat(seat) | start | choose(card) | takeover(seat) | lobby
 
 The server answers every change with a personalised {"type": "view"} for
 each browser, or {"type": "error", "error": <code>} for invalid requests.
@@ -132,7 +132,7 @@ def handle(room, token: str, message: dict) -> None:
     if token != room.host_token:
         raise RoomError("host_only")
     if action == "add_bot":
-        room.add_bot()
+        room.add_bot(str(message.get("kind", "random")))
     elif action == "remove_seat":
         room.remove_seat(int(message["seat"]))
     elif action == "start":

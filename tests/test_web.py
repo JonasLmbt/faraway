@@ -44,7 +44,7 @@ def test_full_game_against_a_bot():
 
     with client.websocket_connect(f"/ws/{code}?token={token}") as ws:
         lobby = receive_until(ws, lambda v: v["phase"] == "lobby")
-        assert [s["name"] for s in lobby["seats"]] == ["Alice", "Bot 1"]
+        assert [s["name"] for s in lobby["seats"]] == ["Alice", "Random 1"]
         assert lobby["is_host"]
 
         ws.send_json({"action": "start"})
@@ -106,3 +106,52 @@ def test_choice_disappears_from_the_next_view():
         nxt = ws.receive_json()
         assert nxt.get("decision") is None or nxt["decision"]["kind"] != "play"
         assert nxt["seats"][0]["waiting"] is False or nxt.get("decision")
+
+
+# ---------------------------------------------------------------- bot types
+
+
+def test_lobby_offers_working_bot_types():
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "A"}).json()
+    with client.websocket_connect(f"/ws/{created['code']}?token={created['token']}") as ws:
+        view = receive_until(ws, lambda v: True)
+        assert "random" in view["bot_kinds"]
+        ws.send_json({"action": "add_bot", "kind": "random"})
+        view = receive_until(ws, lambda v: len(v["seats"]) == 3)
+        assert view["seats"][2]["kind"] == "random" and view["seats"][2]["name"] == "Random 2"
+
+
+def test_unknown_bot_type_is_rejected():
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "A"}).json()
+    with client.websocket_connect(f"/ws/{created['code']}?token={created['token']}") as ws:
+        receive_until(ws, lambda v: True)
+        ws.send_json({"action": "add_bot", "kind": "skynet"})
+        assert ws.receive_json() == {"type": "error", "error": "unknown_bot"}
+
+
+class CrashingBot:
+    name = "crash"
+
+    def choose_region_to_play(self, obs):
+        raise RuntimeError("boom")
+
+    choose_sanctuary = choose_from_market = choose_region_to_play
+
+
+def test_a_crashing_bot_does_not_break_the_game():
+    from faraway.web.app import rooms
+
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "A"}).json()
+    rooms.get(created["code"]).seats[1].bot = CrashingBot()
+    with client.websocket_connect(f"/ws/{created['code']}?token={created['token']}") as ws:
+        receive_until(ws, lambda v: True)
+        ws.send_json({"action": "start"})
+        while True:
+            view = receive_until(ws, lambda v: v.get("decision") or v["phase"] == "over")
+            if view["phase"] == "over":
+                break
+            ws.send_json({"action": "choose", "card": view["decision"]["options"][0]["id"]})
+        assert len(view["seats"][1]["played"]) == 8  # the crashing bot still played (randomly)

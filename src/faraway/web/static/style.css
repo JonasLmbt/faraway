@@ -304,6 +304,7 @@ button:hover { filter: brightness(1.08); }
 button:disabled { opacity: .5; cursor: default; filter: none; }
 button.ghost { background: transparent; color: inherit; border-color: var(--line); }
 button.small { padding: 3px 9px; font-size: .8rem; }
+select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fffdf7; color: var(--ink); flex: 1; min-width: 0; }
 input[type="text"] { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: #fffdf7; }
 label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
 .code { font-family: ui-monospace, Consolas, monospace; font-size: 1.3rem; letter-spacing: .15em; font-weight: 700; }

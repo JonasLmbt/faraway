@@ -456,6 +456,14 @@ class Observation:
     def my_sanctuaries(self) -> tuple[Sanctuary, ...]:
         return self.sanctuaries[self.player_index]
 
+    @property
+    def opponents(self) -> list[int]:
+        """Indices of all other players, e.g. [0, 2] if I am player 1 of 3.
+
+        Use them with played / sanctuaries:  obs.played[j], obs.sanctuaries[j]
+        """
+        return [j for j in range(len(self.played)) if j != self.player_index]
+
 
 def observe(state: GameState, player_index: int) -> Observation:
     """Build the Observation for one player from the full state."""

@@ -38,7 +38,7 @@ The seed is printed; run again with `--seed <that number>` to get exactly the
 same games. When comparing two versions of YOUR bot, fix the seed: then only
 the bot changed, not the cards.
 
-Adding a bot: put a factory into BOTS below.
+Adding a bot: add it to BOTS in faraway/bots/registry.py.
 """
 
 from __future__ import annotations
@@ -47,20 +47,13 @@ import argparse
 import math
 import random
 import time
-from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 
-from faraway.bots.greedy_bot import GreedyBot
-from faraway.bots.random_bot import RandomBot
+from faraway.bots.registry import BOTS
 from faraway.game import new_game
 from faraway.runner import play_game
 
-# name -> function(seed) that creates a fresh bot. Add your bots here.
-BOTS: dict[str, Callable[[int], object]] = {
-    "random": lambda seed: RandomBot("random", seed=seed),
-    "greedy": lambda seed: GreedyBot("greedy"),
-}
 
 
 @dataclass

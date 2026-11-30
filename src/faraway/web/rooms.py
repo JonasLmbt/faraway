@@ -27,7 +27,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from faraway.bots.random_bot import RandomBot
+import random
+
+from faraway.bots.registry import BOTS, ready_bots
 from faraway.cards import Card, ColorSet, Flat, Icons, Per, Region, Sanctuary
 from faraway.game import (
     ROUNDS,
@@ -112,7 +114,8 @@ class Pending:
 class Seat:
     name: str
     token: str | None = None  # None for bots
-    bot: RandomBot | None = None
+    bot: Any = None  # the bot object (None for humans)
+    kind: str | None = None  # bot type from bots/registry.py, e.g. "greedy"
     connections: int = 0  # open browser tabs of this human
 
     @property
@@ -155,13 +158,17 @@ class Room:
         self.seats.append(Seat(name=clean_name(name), token=token))
         return token
 
-    def add_bot(self) -> None:
+    def add_bot(self, kind: str = "random") -> None:
+        """Add a bot of type `kind` (a name from bots/registry.py that works)."""
         if self.phase != "lobby":
             raise RoomError("game_running")
         if len(self.seats) >= MAX_SEATS:
             raise RoomError("room_full")
-        n = sum(s.is_bot for s in self.seats) + 1
-        self.seats.append(Seat(name=f"Bot {n}", bot=RandomBot(f"Bot {n}")))
+        if kind not in ready_bots():
+            raise RoomError("unknown_bot")
+        n = sum(s.kind == kind for s in self.seats) + 1
+        name = f"{kind.capitalize()} {n}"
+        self.seats.append(Seat(name=name, bot=BOTS[kind](None), kind=kind))
 
     def remove_seat(self, index: int) -> None:
         if self.phase != "lobby":
@@ -194,7 +201,8 @@ class Room:
         seat = self.seats[index]
         if seat.is_bot or seat.token == self.host_token:
             raise RoomError("cannot_takeover")
-        seat.bot = RandomBot(seat.name)
+        seat.kind = "greedy" if "greedy" in ready_bots() else "random"
+        seat.bot = BOTS[seat.kind](None)
         seat.name = f"{seat.name} (Bot)"
         pending = self.pending.get(index)
         if pending and not pending.future.done():
@@ -219,13 +227,23 @@ class Room:
         raise RoomError("invalid_choice")
 
     def _bot_choice(self, i: int, kind: str, options: list[Card]) -> Card:
+        """Ask the bot of seat i. If it crashes or answers nonsense, pick at
+        random instead – a buggy bot must never break a game with friends."""
         bot = self.seats[i].bot
         obs = observe(self.state, i)
-        if kind == "play":
-            return bot.choose_region_to_play(obs)
-        if kind == "sanctuary":
-            return bot.choose_sanctuary(obs, options)
-        return bot.choose_from_market(obs, options)
+        try:
+            if kind == "play":
+                choice = bot.choose_region_to_play(obs)
+            elif kind == "sanctuary":
+                choice = bot.choose_sanctuary(obs, options)
+            else:
+                choice = bot.choose_from_market(obs, options)
+            if choice in options:
+                return choice
+            log.warning("Bot %s chose an invalid card in room %s", self.seats[i].kind, self.code)
+        except Exception:
+            log.exception("Bot %s crashed in room %s", self.seats[i].kind, self.code)
+        return random.choice(options)
 
     async def _decide(self, i: int, kind: str, options: list[Card]) -> Card:
         """Ask seat i to pick one of `options`; humans are awaited via a Future."""
@@ -325,6 +343,7 @@ class Room:
             info = {
                 "name": seat.name,
                 "bot": seat.is_bot,
+                "kind": seat.kind,
                 "host": seat.token == self.host_token and seat.token is not None,
                 "connected": seat.is_bot or seat.connections > 0,
                 "waiting": i in self.pending,
@@ -350,6 +369,7 @@ class Room:
             "is_host": token == self.host_token,
             "seats": seats,
             "max_seats": MAX_SEATS,
+            "bot_kinds": ready_bots(),
             "events": self.events,
         }
         if state is not None:

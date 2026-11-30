@@ -13,6 +13,7 @@ const TableView = (() => {
   let lastPhase = null;
   let showFinal = true;
   let logOpen = load("logOpen") === "1";
+  let lastKind = load("botKind") || "greedy"; // bot type last added in the lobby
 
   // ------------------------------------------------------------ pages
 
@@ -81,9 +82,12 @@ const TableView = (() => {
       <div><h3>${t("players")} (${v.seats.length}/${v.max_seats})</h3><ul class="seats">${seats}</ul></div>
       ${v.is_host ? `
         <div class="row">
+          <select id="botkind" aria-label="${t("bot_kind")}" ${full ? "disabled" : ""}>
+            ${(v.bot_kinds || ["random"]).map((k) => `<option value="${esc(k)}" ${k === lastKind ? "selected" : ""}>${esc(t("k_" + k) === "k_" + k ? k : t("k_" + k))}</option>`).join("")}
+          </select>
           <button class="ghost" id="addbot" ${full ? "disabled" : ""}>${t("add_bot")}</button>
-          <button id="start" ${v.seats.length < 2 ? "disabled" : ""}>${t("start")}</button>
         </div>
+        <div class="row"><button id="start" ${v.seats.length < 2 ? "disabled" : ""}>${t("start")}</button></div>
         ${v.seats.length < 2 ? `<p class="muted">${t("need_two")}</p>` : ""}`
       : `<p class="muted">${t("wait_host")}</p>`}
       <button class="ghost small" id="leave">${t("leave")}</button>`);
@@ -93,7 +97,11 @@ const TableView = (() => {
     };
     root.querySelector("#leave").onclick = () => Game.leave();
     if (v.is_host) {
-      root.querySelector("#addbot").onclick = () => Game.send({ action: "add_bot" });
+      root.querySelector("#addbot").onclick = () => {
+        lastKind = root.querySelector("#botkind").value;
+        save("botKind", lastKind);
+        Game.send({ action: "add_bot", kind: lastKind });
+      };
       root.querySelector("#start").onclick = () => Game.send({ action: "start" });
       root.querySelectorAll("[data-remove]").forEach((b) =>
         (b.onclick = () => Game.send({ action: "remove_seat", seat: Number(b.dataset.remove) })));

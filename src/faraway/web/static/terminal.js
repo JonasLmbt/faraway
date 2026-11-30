@@ -100,7 +100,7 @@ const TerminalView = (() => {
       const tags = [s.host && t("host"), s.bot && t("bot"), i === v.you && t("you"), !s.connected && t("offline")].filter(Boolean);
       out.push(`  ${i + 1}. ${s.name}${tags.length ? dim("  (" + tags.join(", ") + ")") : ""}`);
     });
-    out.push(dim(v.is_host ? t("t_lobby_cmds_host") : t("t_lobby_cmds_guest")));
+    out.push(dim(v.is_host ? t("t_lobby_cmds_host", { kinds: (v.bot_kinds || []).join(", ") }) : t("t_lobby_cmds_guest")));
     print(...out);
     setPrompt("> ");
   }
@@ -294,7 +294,7 @@ const TerminalView = (() => {
 
     if (c === "board" || c === "b") return v.phase === "lobby" ? showLobby(v) : (v.decision ? showDecision(v) : showBoard(v));
     if (c === "players" || c === "p") return showLobby(v);
-    if (c === "bot") return Game.send({ action: "add_bot" });
+    if (c === "bot") return Game.send({ action: "add_bot", kind: (args[0] || "random").toLowerCase() });
     if (c === "kick" || c === "remove") return Game.send({ action: "remove_seat", seat: Number(args[0]) - 1 });
     if (c === "start") return Game.send({ action: "start" });
     if (c === "takeover") return Game.send({ action: "takeover", seat: Number(args[0]) - 1 });
@@ -339,7 +339,12 @@ const TerminalView = (() => {
         else if (type === "home") showHome();
       });
     },
-    fit() { try { fit.fit(); } catch { /* hidden */ } },
+    fit() {
+      // While the table view is shown the terminal is hidden (size 0). Fitting
+      // then would shrink it to 2 columns and garble every line written meanwhile.
+      if (!term.element || term.element.offsetWidth === 0) return;
+      try { fit.fit(); } catch { /* not measurable yet */ }
+    },
     focus() { this.fit(); term.focus(); },
     /** Called after the language changed: redraw what matters now. */
     refresh() {
