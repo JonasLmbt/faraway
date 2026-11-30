@@ -33,3 +33,16 @@ tests/
 4. **Bots** – Zufall → Greedy → Heuristik → ISMCTS → gelernte Bewertung.
    Optional: Bot, der seine Züge begründet, bzw. LLM-Bot mit Suchbot als Werkzeug.
 5. **Online** – FastAPI + WebSockets, eigenes neutrales Frontend, Deployment auf den Server.
+
+## Terminal und Web
+
+```powershell
+python -m faraway              # im Terminal gegen Bots spielen (--lang de, --bots 4, --watch)
+python -m faraway.web          # Webserver lokal auf http://127.0.0.1:8095
+powershell -File deploy\deploy.ps1   # aktuellen Stand auf den Server bringen
+```
+
+Server: Docker-Container `faraway` (127.0.0.1:8095) in `~/faraway`, nginx-Seite
+`faraway.lmbt.app`, HTTPS über den Cloudflare-Tunnel. Die Website startet als schwarzes
+Terminal (Befehle: `help`); das Symbol oben rechts schaltet jederzeit auf den Holztisch um –
+beides sind nur zwei Ansichten desselben Raums (`src/faraway/web/static/terminal.js` und `table.js`).

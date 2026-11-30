@@ -10,7 +10,9 @@ terminal version, the web server and the bot simulations share this code.
 Flow (2–6 players)
 ------------------
 Setup:   Every player gets 3 regions in hand. Player count + 1 regions
-         are placed face up in the middle (the market).
+         are placed in the middle (the market). The market stays HIDDEN
+         until everyone has played their card for the round, so nobody can
+         base their play on what they could take afterwards.
 
 8 rounds, each consisting of:
   1. Play: all players SIMULTANEOUSLY choose one card from their hand and
@@ -109,7 +111,9 @@ class GameState:
     players:        one PlayerState per player, index = player number
     region_deck:    face-down regions still to be drawn (top = last element)
     sanctuary_deck: face-down sanctuaries still to be drawn (top = last element)
-    market:         face-up regions in the middle
+    market:         regions in the middle for this round
+    market_revealed: False until play_cards() in this round, then True.
+                    Observations only show the market once it is revealed.
     round:          current round, 1..8; becomes 9 when the game is over
     rng:            the ONLY source of randomness (seeded -> reproducible)
 
@@ -122,6 +126,7 @@ class GameState:
     region_deck: list[Region]
     sanctuary_deck: list[Sanctuary]
     market: list[Region] = field(default_factory=list)
+    market_revealed: bool = False
     round: int = 1
     rng: random.Random = field(default_factory=random.Random)
 
@@ -198,6 +203,8 @@ def play_cards(state: GameState, choices: list[Region]) -> None:
     All choices are validated BEFORE anything changes. Otherwise an invalid
     choice for player 2 would leave players 0 and 1 having already played.
 
+    Afterwards the market is revealed (state.market_revealed = True).
+
     Raises:
         ValueError: wrong number of choices, or a card not in the hand.
     """
@@ -212,6 +219,7 @@ def play_cards(state: GameState, choices: list[Region]) -> None:
     for player, card in zip(state.players, choices):
         player.hand.remove(card)
         player.played.append(card)
+    state.market_revealed = True
 
 
 # --------------------------------------------------------------------------
@@ -385,6 +393,7 @@ def end_round(state: GameState) -> None:
       large enough even with 6 players.
     """
     state.market.clear()
+    state.market_revealed = False  # the new market stays hidden until play_cards()
     state.round += 1
     if state.round < ROUNDS:
         state.market = _draw(state.region_deck, len(state.players) + 1)
@@ -421,7 +430,8 @@ class Observation:
     hand:                my own hand
     played:              every player's row (public: regions are face up)
     sanctuaries:         every player's kept sanctuaries (public)
-    market:              the face-up market
+    market:              the market – EMPTY while it is still hidden
+                         (before everyone has played this round)
     region_deck_size:    how many regions are left (but not which)
     sanctuary_deck_size: how many sanctuaries are left (but not which)
 
@@ -455,7 +465,7 @@ def observe(state: GameState, player_index: int) -> Observation:
         hand=tuple(state.players[player_index].hand),
         played=tuple(tuple(p.played) for p in state.players),
         sanctuaries=tuple(tuple(p.sanctuaries) for p in state.players),
-        market=tuple(state.market),
+        market=tuple(state.market) if state.market_revealed else (),
         region_deck_size=len(state.region_deck),
         sanctuary_deck_size=len(state.sanctuary_deck),
     )

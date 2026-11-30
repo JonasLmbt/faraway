@@ -1,0 +1,302 @@
+"use strict";
+// Table view: you sit at a wooden table. The other players sit across from
+// you, the market and the decks lie in the middle, your own row lies in front
+// of you and your hand cards are held at the bottom edge of the screen.
+//
+// It renders the same Game.view as the terminal; render() redraws everything
+// after each change (small enough to be fast). Card drawing lives in cards.js.
+
+const TableView = (() => {
+  let root;
+  let chosenCard = null; // the card we just played, until the round moves on
+  let lastRound = null;
+  let lastPhase = null;
+  let showFinal = true;
+  let logOpen = load("logOpen") === "1";
+
+  // ------------------------------------------------------------ pages
+
+  function render() {
+    if (!root) return;
+    const v = Game.view;
+    if (!v) return Game.code && !Game.hasSeat() ? renderJoin() : renderHome();
+    if (v.you === null) return renderMessage(t("removed"));
+    if (v.phase === "lobby") return renderLobby(v);
+    return renderGame(v);
+  }
+
+  /** A sheet of paper lying on the table (start screen, lobby, messages). */
+  function sheet(inner) {
+    root.innerHTML = `<div class="room"><div class="tabletop tabletop-empty">
+        <div class="sheet">${inner}</div>
+        <div class="deco-cards">${Cards.back("region", { size: "l", style: "transform:rotate(-14deg)" })}
+          ${Cards.back("sanctuary", { size: "l", style: "transform:rotate(9deg) translate(-40px, 10px)" })}</div>
+      </div></div>`;
+  }
+
+  function renderMessage(text) {
+    sheet(`<p>${esc(text)}</p><button id="home">${t("home")}</button>`);
+    root.querySelector("#home").onclick = () => Game.leave();
+  }
+
+  function nameForm(title, buttonText, onSubmit) {
+    sheet(`
+      <h1>${esc(title)}</h1>
+      <p class="muted">${t("t_welcome")}</p>
+      <form id="f" class="stack">
+        <div><label for="name">${t("your_name")}</label>
+        <input id="name" type="text" maxlength="20" autocomplete="nickname" required value="${esc(load("name") || "")}"></div>
+        <button type="submit">${esc(buttonText)}</button>
+      </form>`);
+    const input = root.querySelector("#name");
+    root.querySelector("#f").onsubmit = async (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) return;
+      save("name", name);
+      try { await onSubmit(name); } catch (err) { App.toast(t("error", { e: t(err.message) })); }
+    };
+  }
+
+  function renderHome() { nameForm(t("title"), t("create"), (name) => Game.create(name)); }
+  function renderJoin() { nameForm(t("join_title", { code: Game.code }), t("join"), (name) => Game.join(Game.code, name)); }
+
+  function renderLobby(v) {
+    const link = `${location.origin}/r/${v.code}`;
+    const seats = v.seats.map((s, i) => `
+      <li>
+        <span class="dot ${s.connected ? "on" : ""}"></span>
+        <span class="name">${esc(s.name)}</span>
+        ${s.host ? `<span class="tag">${t("host")}</span>` : ""}
+        ${s.bot ? `<span class="tag">${t("bot")}</span>` : ""}
+        ${i === v.you ? `<span class="tag">${t("you")}</span>` : ""}
+        ${v.is_host && !s.host ? `<button class="ghost small" data-remove="${i}">${t("remove")}</button>` : ""}
+      </li>`).join("");
+    const full = v.seats.length >= v.max_seats;
+    sheet(`
+      <div class="row"><h1 style="margin:0">${t("room")}</h1><span class="code">${v.code}</span></div>
+      <div><label>${t("share")}</label>
+        <div class="row"><input type="text" readonly value="${esc(link)}" id="link" style="flex:1">
+        <button class="ghost" id="copy">${t("copy")}</button></div></div>
+      <div><h3>${t("players")} (${v.seats.length}/${v.max_seats})</h3><ul class="seats">${seats}</ul></div>
+      ${v.is_host ? `
+        <div class="row">
+          <button class="ghost" id="addbot" ${full ? "disabled" : ""}>${t("add_bot")}</button>
+          <button id="start" ${v.seats.length < 2 ? "disabled" : ""}>${t("start")}</button>
+        </div>
+        ${v.seats.length < 2 ? `<p class="muted">${t("need_two")}</p>` : ""}`
+      : `<p class="muted">${t("wait_host")}</p>`}
+      <button class="ghost small" id="leave">${t("leave")}</button>`);
+    root.querySelector("#copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(link); App.toast(t("copied")); }
+      catch { root.querySelector("#link").select(); }
+    };
+    root.querySelector("#leave").onclick = () => Game.leave();
+    if (v.is_host) {
+      root.querySelector("#addbot").onclick = () => Game.send({ action: "add_bot" });
+      root.querySelector("#start").onclick = () => Game.send({ action: "start" });
+      root.querySelectorAll("[data-remove]").forEach((b) =>
+        (b.onclick = () => Game.send({ action: "remove_seat", seat: Number(b.dataset.remove) })));
+    }
+  }
+
+  // ------------------------------------------------------------ the game table
+
+  function row(cards, size, points) {
+    if (!cards.length) return `<div class="row-cards empty"></div>`;
+    return `<div class="row-cards">${cards.map((c, i) => Cards.face(c, { size, points: points ? points[i] : undefined })).join("")}</div>`;
+  }
+
+  function seatHTML(v, s, i, over) {
+    const status = [
+      s.bot ? `<span class="tag">${t("bot")}</span>` : "",
+      !s.connected ? `<span class="tag warn">${t("offline")}</span>` : "",
+      s.waiting ? `<span class="thinking" title="${t("waiting")}">…</span>` : "",
+      v.is_host && !s.connected && !s.bot && !over
+        ? `<button class="ghost small" data-takeover="${i}">${t("takeover")}</button>` : "",
+    ].join("");
+    const backs = over ? "" : `<div class="held">${Array.from({ length: s.hand_size }, (_, k) =>
+      Cards.back("region", { size: "s", style: `transform:rotate(${(k - (s.hand_size - 1) / 2) * 8}deg)` })).join("")}</div>`;
+    return `<div class="seat">
+        <div class="plaque"><span class="pname">${esc(s.name)}</span>${status}<span class="pscore">${s.score}</span>${backs}</div>
+        <div class="mat">
+          ${row(s.played, "s", over ? s.region_points : null)}
+          ${s.sanctuaries.length ? `<div class="sanct-row">${row(s.sanctuaries, "s", over ? s.sanctuary_points : null)}</div>` : ""}
+        </div>
+      </div>`;
+  }
+
+  function promptText(v) {
+    const d = v.decision;
+    const waiting = v.seats.filter((s) => s.waiting).map((s) => esc(s.name));
+    if (v.phase === "over") return { text: t("e_over"), active: false };
+    if (d && d.kind === "play") return { text: t("p_play"), active: true };
+    if (d && d.kind === "sanctuary") return { text: t("p_sanct"), active: true };
+    if (d && d.kind === "market") return { text: t("p_market"), active: true };
+    if (chosenCard && waiting.length) return { text: t("p_chosen", { card: chosenCard }), active: false };
+    return { text: waiting.length ? t("waiting_for", { names: waiting.join(", ") }) : "…", active: false };
+  }
+
+  function eventHTML(v, e) {
+    const who = e.seat !== undefined ? esc(v.seats[e.seat].name) : "";
+    const card = e.card ? Cards.chip(e.card) : "";
+    switch (e.kind) {
+      case "round": return `<li class="rnd">${t("e_round", { r: e.round })}</li>`;
+      case "played": return `<li>${t("e_played", { who })} ${card}</li>`;
+      case "sanctuary": return `<li>${t("e_sanct", { who })} ${card}</li>`;
+      case "market": return `<li>${t("e_market", { who })} ${card}</li>`;
+      case "game_over": return `<li><b>${t("e_over")}</b></li>`;
+      case "error": return `<li><b>${t("e_error")}</b></li>`;
+    }
+    return "";
+  }
+
+  function renderGame(v) {
+    if (v.round !== lastRound) { chosenCard = null; lastRound = v.round; }
+    if (lastPhase !== "over" && v.phase === "over") showFinal = true;
+    lastPhase = v.phase;
+
+    const me = v.seats[v.you];
+    const over = v.phase === "over";
+    const d = v.decision;
+
+    // Opponents in seating order, starting with the player after you.
+    const n = v.seats.length;
+    const others = [];
+    for (let k = 1; k < n; k++) others.push((v.you + k) % n);
+
+    // Middle of the table: decks and market
+    const marketCards = v.market === null
+      ? Array.from({ length: v.market_size }, () => Cards.back("region", { size: "m" })).join("")
+      : v.market.map((c) => Cards.face(c, { size: "m", clickable: d && d.kind === "market" })).join("");
+    const center = over ? "" : `
+      <div class="center">
+        <div class="pile">${Cards.back("region", { size: "m" })}<span class="count">${v.region_deck}</span></div>
+        <div class="market ${v.market === null ? "hidden" : ""}" title="${v.market === null ? t("market_hidden") : t("market")}">${marketCards}</div>
+        <div class="pile">${Cards.back("sanctuary", { size: "m" })}<span class="count">${v.sanctuary_deck}</span></div>
+      </div>`;
+
+    // Your hand, fanned out at the bottom edge
+    const lastPlayed = me.played.length ? me.played[me.played.length - 1].id : undefined;
+    const handCount = v.hand.length;
+    const hand = over ? "" : v.hand.map((c, k) => {
+      const angle = (k - (handCount - 1) / 2) * 7;
+      const lift = Math.abs(k - (handCount - 1) / 2) * 10;
+      return Cards.face(c, {
+        size: "l", clickable: d && d.kind === "play", chosen: chosenCard === c.id,
+        hint: lastPlayed !== undefined && c.id > lastPlayed,
+        style: `--rot:${angle}deg;--lift:${lift}px`,
+      });
+    }).join("");
+
+    const p = promptText(v);
+    root.innerHTML = `
+      <div class="room">
+        <div class="hud">${t("round")} <b>${v.round}/${v.rounds}</b> · ${t("room")} <b class="code-inline">${v.code}</b></div>
+        <div class="tabletop">
+          <div class="opponents n${others.length}">${others.map((i) => seatHTML(v, v.seats[i], i, over)).join("")}</div>
+          ${center}
+          <div class="seat me">
+            <div class="plaque"><span class="pname">${esc(me.name)}</span><span class="pscore">${me.score}</span></div>
+            <div class="mat">
+              ${row(me.played, "m", over ? me.region_points : null)}
+              ${me.sanctuaries.length ? `<div class="sanct-row">${row(me.sanctuaries, "m", over ? me.sanctuary_points : null)}</div>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="prompt ${p.active ? "active" : ""}">${p.text}</div>
+        <div class="hand ${d && d.kind === "play" ? "active" : ""}">${hand}</div>
+        <aside class="log ${logOpen ? "open" : ""}">
+          <button class="log-toggle" type="button">${t("log")}</button>
+          <ul>${v.events.slice().reverse().map((e) => eventHTML(v, e)).join("")}</ul>
+        </aside>
+      </div>
+      ${d && d.kind === "sanctuary" ? `
+        <div class="overlay"><div class="choose">
+          <h2>${t("p_sanct")}</h2>
+          <div class="row-cards">${d.options.map((c) => Cards.face(c, { size: "l", clickable: true })).join("")}</div>
+        </div></div>` : ""}
+      ${over && showFinal ? finalHTML(v) : ""}`;
+
+    // Clicks
+    if (d) {
+      const ids = new Set(d.options.map((c) => c.id));
+      const scope = d.kind === "sanctuary" ? root.querySelector(".overlay") : root;
+      scope.querySelectorAll(".card.clickable").forEach((el) => {
+        const id = Number(el.dataset.card);
+        if (!ids.has(id)) return;
+        el.onclick = () => {
+          if (d.kind === "play") chosenCard = id;
+          Game.view.decision = null;
+          Game.send({ action: "choose", card: id });
+          render();
+        };
+      });
+    }
+    root.querySelector(".log-toggle").onclick = () => {
+      logOpen = !logOpen;
+      save("logOpen", logOpen ? "1" : "0");
+      root.querySelector(".log").classList.toggle("open", logOpen);
+    };
+    root.querySelectorAll("[data-takeover]").forEach((b) =>
+      (b.onclick = () => Game.send({ action: "takeover", seat: Number(b.dataset.takeover) })));
+    if (over) {
+      // after closing the score sheet, clicking "Game over" opens it again
+      const promptEl = root.querySelector(".prompt");
+      promptEl.style.cursor = "pointer";
+      promptEl.onclick = () => { showFinal = true; render(); };
+    }
+    const close = root.querySelector("#closefinal");
+    if (close) close.onclick = () => { showFinal = false; render(); };
+    const lobby = root.querySelector("#tolobby");
+    if (lobby) lobby.onclick = () => Game.send({ action: "lobby" });
+    const leave = root.querySelector("#leavefinal");
+    if (leave) leave.onclick = () => Game.leave();
+  }
+
+  function finalHTML(v) {
+    const ranking = v.seats.slice().sort((a, b) => b.score - a.score);
+    return `<div class="overlay"><div class="sheet">
+        <h2>${t("final")}</h2>
+        <ol class="ranking">${ranking.map((s, n) => `<li><span>${n + 1}.</span><span>${esc(s.name)}</span><span class="s">${s.score}</span></li>`).join("")}</ol>
+        <div class="row">
+          <button class="ghost" id="closefinal">${t("close")}</button>
+          ${v.is_host ? `<button id="tolobby">${t("lobby")}</button>` : ""}
+          <button class="ghost" id="leavefinal">${t("leave")}</button>
+        </div>
+      </div></div>`;
+  }
+
+  function rulesHTML() {
+    const legend = ["stone", "chimera", "thistle", "clue", "night"].map((k) => `<span class="legend-item">${Cards.icon(k)} ${t(k)}</span>`).join("");
+    return `<div class="overlay" id="rules"><div class="sheet rules">
+        <div class="row"><h2 style="margin:0;flex:1">${t("rules_title")}</h2>
+          <button class="ghost small" id="closerules" aria-label="close">✕</button></div>
+        <div class="legend">${legend}</div>
+        ${RULES[lang].map(([h, text]) => `<div><h3>${esc(h)}</h3><p>${esc(text)}</p></div>`).join("")}
+      </div></div>`;
+  }
+
+  // ------------------------------------------------------------ public API
+
+  return {
+    init(container) {
+      root = container;
+      Game.on((type, data) => {
+        if (type === "view" || type === "home") render();
+        else if (type === "error") App.toast(t("error", { e: t(data) }));
+        else if (type === "fatal") renderMessage(t(data));
+      });
+      render();
+    },
+    render,
+    showRules() {
+      const existing = document.getElementById("rules");
+      if (existing) return existing.remove();
+      document.body.insertAdjacentHTML("beforeend", rulesHTML());
+      const el = document.getElementById("rules");
+      el.onclick = (e) => { if (e.target === el) el.remove(); };
+      document.getElementById("closerules").onclick = () => el.remove();
+    },
+  };
+})();

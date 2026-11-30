@@ -45,6 +45,35 @@ def test_observation_hides_other_hands():
     assert obs.region_deck_size == len(state.region_deck)
 
 
+def test_market_hidden_until_everyone_played():
+    from faraway.game import end_round, play_cards
+
+    state = new_game(2, seed=1)
+    assert observe(state, 0).market == ()  # round 1, before playing
+    play_cards(state, [p.hand[0] for p in state.players])
+    assert observe(state, 0).market == tuple(state.market)  # revealed
+    end_round(state)
+    assert observe(state, 0).market == ()  # hidden again in round 2
+
+
+class SpyBot(RandomBot):
+    """Records which market it could see when choosing a card to play."""
+
+    def __init__(self):
+        super().__init__(seed=0)
+        self.seen = []
+
+    def choose_region_to_play(self, obs):
+        self.seen.append(obs.market)
+        return super().choose_region_to_play(obs)
+
+
+def test_bots_never_see_market_when_playing():
+    spy = SpyBot()
+    play_game(new_game(2, seed=3), [spy, RandomBot(seed=1)])
+    assert spy.seen == [()] * ROUNDS
+
+
 def test_cli_watch_mode_runs(capsys):
     cli.main(["--watch", "--bots", "3", "--seed", "1"])
     out = capsys.readouterr().out

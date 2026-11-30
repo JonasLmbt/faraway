@@ -1,0 +1,108 @@
+"""Tests for the web server: rooms over HTTP and WebSocket."""
+
+import pytest
+
+pytest.importorskip("starlette")
+pytest.importorskip("httpx")
+
+from starlette.testclient import TestClient  # noqa: E402
+
+from faraway.web import rooms as rooms_module  # noqa: E402
+from faraway.web.app import app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_bot_delay(monkeypatch):
+    monkeypatch.setattr(rooms_module, "BOT_MARKET_DELAY", 0)
+
+
+def receive_until(ws, predicate, limit=500):
+    """Read views until one matches `predicate` (the server pushes many)."""
+    for _ in range(limit):
+        msg = ws.receive_json()
+        if msg["type"] == "view" and predicate(msg):
+            return msg
+    raise AssertionError("expected view never arrived")
+
+
+def test_index_page():
+    client = TestClient(app)
+    assert "Regions" in client.get("/").text
+    assert client.get("/r/ABCDE").status_code == 200
+    assert client.get("/static/main.js").status_code == 200
+
+
+def test_join_unknown_room():
+    client = TestClient(app)
+    assert client.post("/api/rooms/ZZZZZ/join", json={"name": "x"}).status_code == 400
+
+
+def test_full_game_against_a_bot():
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "Alice"}).json()
+    code, token = created["code"], created["token"]
+
+    with client.websocket_connect(f"/ws/{code}?token={token}") as ws:
+        lobby = receive_until(ws, lambda v: v["phase"] == "lobby")
+        assert [s["name"] for s in lobby["seats"]] == ["Alice", "Bot 1"]
+        assert lobby["is_host"]
+
+        ws.send_json({"action": "start"})
+        while True:
+            view = receive_until(ws, lambda v: v.get("decision") or v["phase"] == "over")
+            if view["phase"] == "over":
+                break
+            decision = view["decision"]
+            if decision["kind"] == "play":
+                assert view["market"] is None  # market hidden while choosing a card
+            ws.send_json({"action": "choose", "card": decision["options"][0]["id"]})
+
+        me = view["seats"][view["you"]]
+        assert len(me["played"]) == 8
+        assert me["score"] == sum(me["region_points"]) + sum(me["sanctuary_points"])
+
+
+def test_second_player_joins_and_only_host_may_start():
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "Host"}).json()
+    code = created["code"]
+    guest = client.post(f"/api/rooms/{code}/join", json={"name": "<b>Guest</b>"}).json()
+
+    with client.websocket_connect(f"/ws/{code}?token={guest['token']}") as ws:
+        view = receive_until(ws, lambda v: True)
+        assert view["you"] == 2 and not view["is_host"]
+        ws.send_json({"action": "start"})
+        error = ws.receive_json()
+        assert error == {"type": "error", "error": "host_only"}
+
+
+def test_view_hides_other_hands():
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "A"}).json()
+    with client.websocket_connect(f"/ws/{created['code']}?token={created['token']}") as ws:
+        receive_until(ws, lambda v: True)
+        ws.send_json({"action": "start"})
+        view = receive_until(ws, lambda v: v.get("decision"))
+        bot = view["seats"][1]
+        assert "hand" not in bot and bot["hand_size"] == 3
+
+
+def test_wrong_token_is_rejected():
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "A"}).json()
+    with client.websocket_connect(f"/ws/{created['code']}?token=nope") as ws:
+        assert ws.receive_json()["error"] == "not_in_room"
+
+
+def test_choice_disappears_from_the_next_view():
+    """After choosing, the very next view must not ask again or show you as waiting."""
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "A"}).json()
+    with client.websocket_connect(f"/ws/{created['code']}?token={created['token']}") as ws:
+        receive_until(ws, lambda v: True)
+        ws.send_json({"action": "start"})
+        view = receive_until(ws, lambda v: v.get("decision"))
+        ws.send_json({"action": "choose", "card": view["decision"]["options"][0]["id"]})
+        nxt = ws.receive_json()
+        assert nxt.get("decision") is None or nxt["decision"]["kind"] != "play"
+        assert nxt["seats"][0]["waiting"] is False or nxt.get("decision")

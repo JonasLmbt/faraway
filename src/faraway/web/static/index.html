@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Regions & Sanctuaries</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23000'/><path d='M7 10l6 6-6 6M15 23h10' stroke='%23e8e8e8' stroke-width='2.5' fill='none'/></svg>">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- View 1: the black terminal (start screen) -->
+  <div id="terminal-view"><div id="term-inner"></div></div>
+
+  <!-- View 2: the wooden table -->
+  <div id="table-view" hidden><main id="table-root"></main></div>
+
+  <!-- Corner buttons, the only "chrome" on the page -->
+  <div class="corner">
+    <button id="btn-rules" type="button" title="Rules" hidden>i</button>
+    <button id="btn-lang" type="button" title="Language">DE</button>
+    <button id="btn-mode" type="button" title="Switch view"></button>
+  </div>
+  <div id="status" class="status"></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+  <script src="/static/i18n.js"></script>
+  <script src="/static/game.js"></script>
+  <script src="/static/terminal.js"></script>
+  <script src="/static/cards.js"></script>
+  <script src="/static/table.js"></script>
+  <script src="/static/main.js"></script>
+</body>
+</html>
