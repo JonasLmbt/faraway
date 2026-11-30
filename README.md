@@ -46,3 +46,12 @@ Server: Docker-Container `faraway` (127.0.0.1:8095) in `~/faraway`, nginx-Seite
 `faraway.lmbt.app`, HTTPS über den Cloudflare-Tunnel. Die Website startet als schwarzes
 Terminal (Befehle: `help`); das Symbol oben rechts schaltet jederzeit auf den Holztisch um –
 beides sind nur zwei Ansichten desselben Raums (`src/faraway/web/static/terminal.js` und `table.js`).
+
+## Bots
+
+```powershell
+python -m pytest tests/test_greedy_bot.py -x -v       # GreedyBot schreiben (src/faraway/bots/greedy_bot.py)
+python -m faraway.arena --bots random,greedy --games 1000 --jobs 4
+```
+
+Neue Bots in `BOTS` in `src/faraway/arena.py` eintragen.
