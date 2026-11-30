@@ -32,3 +32,22 @@ def test_report_lists_all_bots(two_random_bots):
 def test_unknown_bot():
     with pytest.raises(ValueError):
         arena.run_match(["random", "nobody"], deals=1)
+
+
+def test_duplicate_bots_get_their_own_rows(two_random_bots):
+    stats = arena.run_match(["r1", "r1", "r2"], deals=3, seed=1)
+    assert set(stats) == {"r1#1", "r1#2", "r2"}
+    assert all(s.games == 9 for s in stats.values())  # 3 deals × 3 rotations
+    assert sum(s.wins for s in stats.values()) == pytest.approx(9)
+
+
+def test_make_labels():
+    assert arena.make_labels(["greedy", "random", "greedy"]) == ["greedy#1", "random", "greedy#2"]
+
+
+def test_no_seed_means_new_games(two_random_bots, monkeypatch):
+    seeds = iter([100, 200])
+    monkeypatch.setattr(arena, "random_seed", lambda: next(seeds))
+    a = arena.run_match(["r1", "r2"], deals=3)
+    b = arena.run_match(["r1", "r2"], deals=3)
+    assert a["r1"].scores != b["r1"].scores

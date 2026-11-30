@@ -25,6 +25,19 @@ win %     share of games won (a shared first place counts as 1/k win)
 avg       average final score
 margin    average (own score − best other score); > 0 means "usually ahead"
 
+The same bot twice
+------------------
+`--bots greedy,greedy` is shown as greedy#1 and greedy#2, each with its own
+row. Two copies of the same bot should come out roughly equal – a good
+sanity check for the arena itself.
+
+Seeds
+-----
+Without --seed a random first seed is chosen, so every run plays new deals.
+The seed is printed; run again with `--seed <that number>` to get exactly the
+same games. When comparing two versions of YOUR bot, fix the seed: then only
+the bot changed, not the cards.
+
 Adding a bot: put a factory into BOTS below.
 """
 
@@ -32,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import random
 import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
@@ -80,9 +94,25 @@ class Stats:
         return sum(self.margins) / len(self.margins) if self.margins else 0.0
 
 
+def bot_name(label: str) -> str:
+    """'greedy#2' -> 'greedy' (the name in BOTS)."""
+    return label.split("#")[0]
+
+
+def make_labels(names: list[str]) -> list[str]:
+    """Give every seat a unique label: [greedy, greedy, random] -> [greedy#1, greedy#2, random]."""
+    labels = []
+    for i, name in enumerate(names):
+        if names.count(name) > 1:
+            labels.append(f"{name}#{names[:i].count(name) + 1}")
+        else:
+            labels.append(name)
+    return labels
+
+
 def play_one(lineup: list[str], seed: int) -> list[int]:
-    """Play one game: lineup[i] is the bot name in seat i. Returns the scores."""
-    bots = [BOTS[name](seed * 31 + i) for i, name in enumerate(lineup)]
+    """Play one game: lineup[i] is the bot label in seat i. Returns the scores."""
+    bots = [BOTS[bot_name(label)](seed * 31 + i) for i, label in enumerate(lineup)]
     return play_game(new_game(len(lineup), seed=seed), bots)
 
 
@@ -96,18 +126,26 @@ def _play_deal(args: tuple[list[str], int]) -> list[tuple[list[str], list[int]]]
     return results
 
 
-def run_match(names: list[str], deals: int, seed: int = 0, jobs: int = 1) -> dict[str, Stats]:
+def random_seed() -> int:
+    return random.SystemRandom().randrange(1_000_000)
+
+
+def run_match(names: list[str], deals: int, seed: int | None = None, jobs: int = 1) -> dict[str, Stats]:
     """Play `deals` deals with every seat rotation and collect statistics.
 
-    The same bot name may appear several times (e.g. two greedy bots); their
-    results are combined into one Stats entry.
+    The same bot may appear several times (e.g. two greedy bots); each copy
+    gets its own label and its own Stats entry (greedy#1, greedy#2).
+    seed=None picks a random first seed.
     """
     for name in names:
         if name not in BOTS:
             raise ValueError(f"Unknown bot {name!r}. Known: {', '.join(BOTS)}")
+    if seed is None:
+        seed = random_seed()
 
-    stats = {name: Stats(name) for name in names}
-    tasks = [(names, seed + d) for d in range(deals)]
+    labels = make_labels(names)
+    stats = {label: Stats(label) for label in labels}
+    tasks = [(labels, seed + d) for d in range(deals)]
 
     if jobs > 1:
         with ProcessPoolExecutor(jobs) as pool:
@@ -144,7 +182,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="faraway.arena", description="Let bots play against each other.")
     parser.add_argument("--bots", default="random,greedy", help=f"comma-separated, from: {', '.join(BOTS)}")
     parser.add_argument("--games", type=int, default=500, help="number of deals (each is played once per seat rotation)")
-    parser.add_argument("--seed", type=int, default=0, help="first seed (same seed = same deals)")
+    parser.add_argument("--seed", type=int, default=None, help="first seed (same seed = same deals; default: random)")
     parser.add_argument("--jobs", type=int, default=1, help="parallel processes (use your CPU cores)")
     args = parser.parse_args(argv)
 
@@ -152,12 +190,14 @@ def main(argv: list[str] | None = None) -> None:
     if not 2 <= len(names) <= 6:
         parser.error("2–6 bots needed")
 
+    seed = args.seed if args.seed is not None else random_seed()
     start = time.perf_counter()
-    stats = run_match(names, args.games, seed=args.seed, jobs=args.jobs)
+    stats = run_match(names, args.games, seed=seed, jobs=args.jobs)
     seconds = time.perf_counter() - start
     total = args.games * len(names)
     print(report(stats))
     print(f"\n{total} games in {seconds:.1f}s ({seconds / total * 1000:.1f} ms/game)")
+    print(f"seed {seed} – repeat exactly these games with --seed {seed}")
 
 
 if __name__ == "__main__":
