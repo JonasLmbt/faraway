@@ -113,6 +113,8 @@ class GameState:
     sanctuary_deck: face-down sanctuaries still to be drawn (top = last element)
     market:         regions in the middle for this round
     market_revealed: False until play_cards() in this round, then True.
+    discarded:      market cards nobody took – they are out of the game for good
+                    (public: everyone saw them in the market)
                     Observations only show the market once it is revealed.
     round:          current round, 1..8; becomes 9 when the game is over
     rng:            the ONLY source of randomness (seeded -> reproducible)
@@ -127,6 +129,7 @@ class GameState:
     sanctuary_deck: list[Sanctuary]
     market: list[Region] = field(default_factory=list)
     market_revealed: bool = False
+    discarded: list[Region] = field(default_factory=list)
     round: int = 1
     rng: random.Random = field(default_factory=random.Random)
 
@@ -385,13 +388,15 @@ def take_from_market(state: GameState, player_index: int, card: Region) -> None:
 def end_round(state: GameState) -> None:
     """Finish the current round and prepare the next one.
 
-    - The leftover market cards are discarded (market becomes empty).
+    - The leftover market cards are discarded (market becomes empty). They
+      go to state.discarded: they never come back, and everyone saw them.
     - state.round goes up by 1.
     - If the NEW round is before the last round, the market is refilled
       with (number of players + 1) cards. In the last round nobody takes
       from the market, so it stays empty. This also ensures the deck is
       large enough even with 6 players.
     """
+    state.discarded.extend(state.market)
     state.market.clear()
     state.market_revealed = False  # the new market stays hidden until play_cards()
     state.round += 1
@@ -434,6 +439,7 @@ class Observation:
                          (before everyone has played this round)
     region_deck_size:    how many regions are left (but not which)
     sanctuary_deck_size: how many sanctuaries are left (but not which)
+    discarded:           market cards nobody took – out of the game for good
 
     Tuples instead of lists: an Observation is a snapshot and must not be
     changed by whoever receives it.
@@ -447,6 +453,7 @@ class Observation:
     market: tuple[Region, ...]
     region_deck_size: int
     sanctuary_deck_size: int
+    discarded: tuple[Region, ...] = ()  # last field with a default, so old code still works
 
     @property
     def my_played(self) -> tuple[Region, ...]:
@@ -455,6 +462,32 @@ class Observation:
     @property
     def my_sanctuaries(self) -> tuple[Sanctuary, ...]:
         return self.sanctuaries[self.player_index]
+
+    def unseen_regions(self) -> list[Region]:
+        """All regions this player has NOT seen yet – the cards that can still
+        turn up (in the deck, or in another player's hand).
+
+        = all 68 regions − my hand − every row − the visible market − discarded
+
+        Useful for bots: instead of averaging over all 68 regions, average
+        over the cards that can actually still come.
+        """
+        seen = {card.id for card in self.hand}
+        seen.update(card.id for row in self.played for card in row)
+        seen.update(card.id for card in self.market)
+        seen.update(card.id for card in self.discarded)
+        return [card for card in all_regions().values() if card.id not in seen]
+
+    def unseen_sanctuaries(self) -> list[Sanctuary]:
+        """All sanctuaries that can still be drawn as far as this player knows.
+
+        = all 45 sanctuaries − every sanctuary kept by any player
+
+        (Sanctuaries that someone drew and put back under the deck are only
+        known to that player, so they still count as unseen here.)
+        """
+        kept = {card.id for row in self.sanctuaries for card in row}
+        return [card for card in all_sanctuaries().values() if card.id not in kept]
 
     @property
     def opponents(self) -> list[int]:
@@ -476,4 +509,5 @@ def observe(state: GameState, player_index: int) -> Observation:
         market=tuple(state.market) if state.market_revealed else (),
         region_deck_size=len(state.region_deck),
         sanctuary_deck_size=len(state.sanctuary_deck),
+        discarded=tuple(state.discarded),
     )

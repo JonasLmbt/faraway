@@ -189,6 +189,13 @@ def main(argv: list[str] | None = None) -> None:
     seconds = time.perf_counter() - start
     total = args.games * len(names)
     print(report(stats))
+    if "heuristic" in names:
+        from faraway.bots.heuristic_bot import opening_book_status
+
+        status = opening_book_status()
+        if status != "ok":
+            print(f"note: the heuristic bot's opening book is {status} - rebuild it with: "
+                  "python -m faraway.opening --save-book --jobs 8")
     print(f"\n{total} games in {seconds:.1f}s ({seconds / total * 1000:.1f} ms/game)")
     print(f"seed {seed} – repeat exactly these games with --seed {seed}")
 

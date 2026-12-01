@@ -96,3 +96,23 @@ def test_cli_human_game_with_scripted_input(monkeypatch, capsys, lang, you, resu
 
 def test_both_languages_have_the_same_keys():
     assert cli.TEXTS["en"].keys() == cli.TEXTS["de"].keys()
+
+
+def test_observation_shows_discarded_cards():
+    from faraway.game import end_round, play_cards
+
+    state = new_game(2, seed=4)
+    play_cards(state, [p.hand[0] for p in state.players])
+    leftover = state.market[-1]
+    for i in range(2):
+        state.players[i].hand.append(state.market.pop(0))
+    end_round(state)
+    assert observe(state, 0).discarded == (leftover,)
+
+
+def test_unseen_regions():
+    state = new_game(2, seed=4)
+    obs = observe(state, 0)
+    unseen = obs.unseen_regions()
+    assert len(unseen) == 68 - 3  # only my own hand is known (market still hidden)
+    assert not set(c.id for c in obs.hand) & set(c.id for c in unseen)

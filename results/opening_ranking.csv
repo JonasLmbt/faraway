@@ -1,0 +1,69 @@
+card,color,avg,vs_avg,win_pct,win_ci,description
+18,green,62.93,9.19,56.2,4.0,10 per color set · has chimera
+10,red,61.69,7.95,53.2,4.0,3 per night
+23,red,61.51,7.77,52.7,4.0,10 per color set · has stone chimera night
+17,blue,60.66,6.93,48.7,4.0,needs 2×chimera · 3 per stone · has stone
+35,yellow,59.43,5.7,45.5,4.0,10 per color set · has chimera night
+20,green,59.09,5.35,48.0,4.0,needs stone · 2 per night · has clue night
+15,green,58.1,4.37,41.3,3.9,2 per chimera · has clue
+11,green,57.91,4.17,40.8,3.9,2 per clue
+13,blue,57.47,3.73,41.7,3.9,2 per stone
+43,blue,57.26,3.52,38.3,3.9,10 per color set · has stone
+60,blue,56.61,2.87,39.0,3.9,needs 2×stone 2×chimera · 16 points · has clue
+37,yellow,56.56,2.82,35.2,3.8,needs thistle · 3 per night · has night
+14,red,56.45,2.71,37.7,3.9,2 per night · has thistle
+16,red,56.3,2.56,36.5,3.9,2 per chimera · has chimera
+24,blue,56.3,2.56,38.0,3.9,needs chimera · 2 per night · has stone night
+41,green,56.11,2.38,38.2,3.9,needs 2×stone chimera · 4 per night · has thistle
+30,red,55.98,2.25,37.2,3.9,2 per stone · has stone night
+34,green,55.86,2.12,35.3,3.8,needs 2×stone · 3 per chimera · has chimera night
+40,blue,55.73,1.99,32.5,3.7,needs stone chimera thistle · 3 per night · has night
+28,red,55.46,1.72,35.2,3.8,3 per chimera · has stone night
+22,green,55.38,1.64,32.7,3.8,1 per clue · has clue night
+63,green,55.27,1.53,33.3,3.8,needs 2×chimera thistle · 15 points · has clue
+38,green,55.12,1.38,34.2,3.8,needs chimera thistle · 3 per clue · has stone night
+42,yellow,54.85,1.12,29.5,3.6,needs stone chimera · 2 per yellow/green
+64,blue,54.83,1.09,31.7,3.7,needs 2×stone 2×thistle · 18 points · has clue
+21,blue,54.78,1.04,32.8,3.8,needs 2×stone · 8 points
+49,blue,54.71,0.98,31.8,3.7,needs 2×stone thistle · 12 points · has clue
+9,blue,54.68,0.94,30.3,3.7,5 points
+33,yellow,54.52,0.79,31.0,3.7,3 per thistle · has clue night
+46,blue,54.48,0.75,30.0,3.7,needs 2×stone chimera · 10 points · has clue
+3,green,54.21,0.48,29.3,3.6,4 points
+8,green,54.17,0.44,29.7,3.7,has chimera clue
+48,red,54.14,0.4,32.0,3.7,3 per stone · has chimera
+19,red,54.1,0.36,31.8,3.7,2 per thistle · has thistle
+59,yellow,53.89,0.15,32.8,3.8,needs stone 3×chimera · 3 per yellow/red · has clue
+44,yellow,53.87,0.14,28.8,3.6,needs stone thistle · 2 per yellow/blue
+6,blue,53.33,-0.41,31.0,3.7,has stone clue
+26,red,53.26,-0.48,30.3,3.7,3 per thistle · has chimera night
+67,green,53.12,-0.61,28.3,3.6,needs 2×chimera 2×thistle · 19 points · has clue
+47,yellow,52.87,-0.87,25.3,3.5,needs chimera thistle · 2 per yellow/red
+5,green,52.79,-0.94,25.3,3.5,2 points · has chimera
+55,blue,52.65,-1.09,27.3,3.6,needs chimera 2×thistle · 3 per stone · has stone clue
+32,red,52.56,-1.17,27.5,3.6,needs 3×stone · 7 points · has stone chimera night
+27,yellow,52.44,-1.3,25.0,3.5,1 per yellow/blue · has night
+25,yellow,52.36,-1.38,21.2,3.3,1 per yellow/green · has night
+36,red,52.22,-1.52,25.8,3.5,needs 2×chimera · 4 per thistle · has night
+12,yellow,52.16,-1.58,29.2,3.6,has thistle clue
+51,blue,52.15,-1.59,26.2,3.5,needs 4×stone · 14 points · has stone
+29,yellow,52.0,-1.74,27.0,3.6,2 per thistle · has thistle night
+31,yellow,51.72,-2.02,23.8,3.4,1 per yellow/red · has night
+54,green,51.58,-2.16,26.5,3.5,needs 2×thistle · 4 per clue · has chimera
+39,red,51.31,-2.42,27.3,3.6,needs 2×chimera · 9 points · has stone thistle night
+7,red,51.13,-2.61,25.7,3.5,has chimera thistle
+2,blue,51.09,-2.65,23.7,3.4,has 2×stone
+1,red,50.9,-2.84,26.2,3.5,has stone chimera
+66,blue,50.77,-2.97,28.3,3.6,needs 4×stone · 20 points
+4,red,50.57,-3.17,22.7,3.4,has stone thistle
+52,red,50.26,-3.48,22.3,3.3,needs 3×stone · 4 per chimera
+45,green,49.64,-4.1,21.2,3.3,needs 3×chimera · 13 points · has stone
+58,green,49.6,-4.14,20.0,3.2,needs 3×chimera · 3 per clue · has clue
+56,yellow,49.59,-4.15,21.8,3.3,needs stone 2×chimera · 4 per blue · has thistle
+50,yellow,49.51,-4.22,20.7,3.2,needs 2×thistle · 4 per green · has stone
+53,yellow,49.16,-4.57,20.0,3.2,needs 2×thistle · 4 per red · has chimera
+65,yellow,48.33,-5.41,18.7,3.1,needs 3×thistle · 3 per yellow/green · has clue
+62,yellow,47.84,-5.9,18.8,3.1,needs 3×thistle · 3 per yellow/blue · has clue
+68,blue,46.42,-7.32,19.7,3.2,needs 5×stone · 24 points
+61,green,46.21,-7.53,17.5,3.0,needs 4×chimera · 17 points · has thistle
+57,red,44.24,-9.5,12.8,2.7,needs 3×thistle · 4 per stone

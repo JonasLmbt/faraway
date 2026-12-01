@@ -147,7 +147,7 @@ def test_evaluate_play_parts(region):
     last = region(20, scoring="flat:1")
     card = region(34, scoring="flat:4")
     parts = HeuristicBot().evaluate_play(observation(hand=[card], played=[last]), card)
-    assert set(parts) == {"final_estimate", "sanctuary", "market"}
+    assert set(parts) == {"final_estimate", "sanctuary", "market", "opening"}
     assert parts["final_estimate"] == pytest.approx(5)
     assert parts["sanctuary"] == 3.0  # 34 > 20
     assert parts["market"] == pytest.approx(-2.0 * 34 / 68)
@@ -189,3 +189,79 @@ def test_heuristic_beats_greedy():
 
     stats = run_match(["greedy", "heuristic"], deals=200, seed=1)
     assert stats["heuristic"].win_rate > 0.55
+
+
+# ---------------------------------------------------------------- outlook (unseen cards, sanctuaries)
+
+from faraway.bots import heuristic_bot  # noqa: E402
+from faraway.bots.heuristic_bot import (  # noqa: E402
+    Outlook,
+    expected_sanctuaries,
+    future_count,
+    make_outlook,
+)
+from faraway.cards import all_regions, all_sanctuaries  # noqa: E402
+
+
+def zero():
+    return {t: 0 for t in heuristic_bot.TARGETS}
+
+
+def test_future_count_never_exceeds_what_is_left():
+    avg = {t: 0.5 for t in heuristic_bot.TARGETS}
+    left = {**zero(), "thistle": 1}
+    outlook = Outlook(avg, left, avg, left, sanctuaries_expected=4)
+    # 6 rounds × 0.5 would be 3 thistles, but only 1 thistle region and 1 thistle sanctuary are left
+    assert future_count("thistle", 6, outlook) == 2
+
+
+def test_no_thistle_sanctuary_left_means_none_can_come():
+    """If every thistle sanctuary is already on the table, none can come any more."""
+    thistle_sanctuaries = [s for s in all_sanctuaries().values() if s.icons.thistle]
+    obs = observation(sanctuaries=thistle_sanctuaries, played=[all_regions()[1]])
+    outlook = make_outlook(obs, all_regions()[1], rounds_left=5)
+    assert outlook.sanctuary_left["thistle"] == 0
+    assert outlook.sanctuary_avg["thistle"] == 0
+
+
+def test_unseen_regions_drive_the_average():
+    # all regions with a stone are visible -> no stone can come from regions
+    stones = [r for r in all_regions().values() if r.icons.stone]
+    obs = observation(played=stones)
+    outlook = make_outlook(obs, stones[-1], rounds_left=3)
+    assert outlook.region_left["stone"] == 0
+
+
+def test_expected_sanctuaries(region):
+    low, high = region(5), region(60)
+    # a higher card is still in hand -> next round's sanctuary is certain
+    obs = observation(hand=[low, high], played=[region(30)], round=3)
+    assert expected_sanctuaries(obs, low, rounds_left=5) == 1.0 + 0.5 * 4
+    # no rounds left -> no sanctuaries
+    assert expected_sanctuaries(obs, low, rounds_left=0) == 0
+
+
+def test_sanctuary_now_counts_one_more(region):
+    obs = observation(hand=[region(5)], played=[region(30)], round=3)
+    a = make_outlook(obs, region(5), rounds_left=5)
+    b = make_outlook(obs, region(5), rounds_left=5, sanctuary_now=True)
+    assert b.sanctuaries_expected == a.sanctuaries_expected + 1
+
+
+# ---------------------------------------------------------------- opening book
+
+
+def test_outdated_book_is_ignored(tmp_path, monkeypatch):
+    monkeypatch.setattr(heuristic_bot, "BOOK_PATH", tmp_path / "book.json")
+    heuristic_bot.load_opening_book.cache_clear()
+    assert heuristic_bot.opening_book_status() == "missing"
+
+    heuristic_bot.save_opening_book({10: 8.0, 57: -7.0})
+    assert heuristic_bot.opening_book_status() == "ok"
+    assert heuristic_bot.load_opening_book()[10] == 8.0
+
+    monkeypatch.setattr(heuristic_bot, "bot_fingerprint", lambda: "a-newer-version")
+    heuristic_bot.load_opening_book.cache_clear()
+    assert heuristic_bot.opening_book_status() == "outdated"
+    assert heuristic_bot.load_opening_book() is None
+    heuristic_bot.load_opening_book.cache_clear()

@@ -363,3 +363,21 @@ def test_full_game_with_sanctuary_shortage():
     assert is_over(state)
     total = len(state.sanctuary_deck) + sum(len(p.sanctuaries) for p in state.players)
     assert total == 3  # no sanctuary was lost or duplicated
+
+
+# ---------------------------------------------------------------- discarded market cards
+
+
+def test_end_round_keeps_track_of_discarded_cards(region):
+    deck = [region(i) for i in range(10, 20)]
+    state = small_state([PlayerState(), PlayerState()], regions=deck)
+    leftover = region(1)
+    state.market = [leftover]
+    end_round(state)
+    assert state.discarded == [leftover]
+
+
+def test_one_card_is_discarded_per_market_round():
+    state = new_game(3, seed=5)
+    play_random_game(state, random.Random(2))
+    assert len(state.discarded) == ROUNDS - 1  # rounds 1–7 each leave one card
