@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> None:
     total = args.games * len(names)
     print(report(stats))
     if "heuristic" in names:
-        from faraway.bots.heuristic_bot import opening_book_status
+        from faraway.bots.heuristic import opening_book_status
 
         status = opening_book_status()
         if status != "ok":

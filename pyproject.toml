@@ -20,7 +20,7 @@ dev = ["pytest>=8", "httpx>=0.27", "faraway[web]"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-faraway = ["web/static/*", "bots/*.json"]
+faraway = ["web/static/*", "bots/heuristic/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

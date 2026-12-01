@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"\n{total} games in {seconds:.0f}s · saved to {path}")
 
     if args.save_book:
-        from faraway.bots.heuristic_bot import BOOK_PATH, save_opening_book
+        from faraway.bots.heuristic.opening_book import BOOK_PATH, save_opening_book
 
         save_opening_book({r["card"]: r["vs_avg"] for r in rows}, games=args.games, players=args.players)
         print(f"opening book saved to {BOOK_PATH}")

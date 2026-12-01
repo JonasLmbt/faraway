@@ -12,7 +12,7 @@ from collections.abc import Callable
 from functools import cache
 
 from faraway.bots.greedy_bot import GreedyBot
-from faraway.bots.heuristic_bot import HeuristicBot
+from faraway.bots.heuristic import HeuristicBot
 from faraway.bots.mean_bot import MeanBot
 from faraway.bots.random_bot import RandomBot
 

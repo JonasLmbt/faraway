@@ -1,13 +1,15 @@
-"""Tests for bots/heuristic_bot.py – work through the sections in order:
+"""Tests for the heuristic bot (src/faraway/bots/heuristic/) – work through the sections in order:
 
-    python -m pytest tests/test_heuristic_bot.py -k average -v
-    python -m pytest tests/test_heuristic_bot.py -k expected -v
+    python -m pytest tests/test_book_module.py -k average -v
+    python -m pytest tests/test_book_module.py -k expected -v
     ...
 """
 
+import math
+
 import pytest
 
-from faraway.bots.heuristic_bot import (
+from faraway.bots.heuristic import (
     HeuristicBot,
     average_per_region,
     estimate_card,
@@ -77,8 +79,22 @@ def test_empty_requirement():
 
 
 def test_requirement_still_possible(region):
-    # 1 stone missing, 8 × 0.265 ≈ 2.1 stones expected -> possible
-    assert requirement_chance(Icons(stone=1), [region(1)], rounds_left=8) == 0.5
+    # 1 stone missing, 8 × 0.265 ≈ 2.1 stones expected -> likely
+    chance = requirement_chance(Icons(stone=1), [region(1)], rounds_left=8)
+    assert chance == pytest.approx(1 - math.exp(-8 * 18 / 68))  # Poisson: P(at least 1)
+    assert 0.8 < chance < 1
+
+
+def test_collecting_raises_the_chance_step_by_step(region):
+    """Every stone already collected makes a 5-stone requirement more likely."""
+    chances = [
+        requirement_chance(Icons(stone=5), [region(i, stone=1) for i in range(have)], rounds_left=6)
+        for have in range(6)
+    ]
+    assert chances == sorted(chances)  # never goes down
+    assert chances[0] < 0.1  # 5 stones from nothing: unlikely
+    assert chances[4] > 0.6  # only 1 missing: likely
+    assert chances[5] == 1.0  # done
 
 
 def test_requirement_hopeless(region):
@@ -87,8 +103,10 @@ def test_requirement_hopeless(region):
 
 
 def test_requirement_every_wonder_must_be_possible(region):
-    # stone is fine, but 3 thistles in 2 rounds are hopeless
-    assert requirement_chance(Icons(stone=1, thistle=3), [region(1, stone=1)], rounds_left=2) == 0.0
+    # stone is fine, but 3 thistles in 2 rounds are very unlikely
+    assert requirement_chance(Icons(stone=1, thistle=3), [region(1, stone=1)], rounds_left=2) < 0.01
+    # and 3 thistles in 1 round are impossible (a region has at most 2 of an icon)
+    assert requirement_chance(Icons(thistle=3), [region(1)], rounds_left=1) == 0.0
 
 
 # ---------------------------------------------------------------- 4. estimate_card
@@ -99,9 +117,19 @@ def test_estimate_flat_card(region):
     assert estimate_card(card, [card], rounds_left=4) == 7
 
 
-def test_estimate_halves_uncertain_requirement(region):
+def test_estimate_weights_points_by_chance(region):
     card = region(1, req="stone=1", scoring="flat:10")
-    assert estimate_card(card, [card], rounds_left=8) == pytest.approx(5)
+    chance = requirement_chance(card.requirement, [card], rounds_left=8)
+    assert estimate_card(card, [card], rounds_left=8) == pytest.approx(10 * chance)
+
+
+def test_progress_credit(region):
+    """With progress_weight 1, each visible stone of a '24 points, 5 stones' card counts 24/5."""
+    card = region(1, req="stone=5", scoring="flat:24")
+    visible = [card, region(2, stone=1), region(3, stone=1)]
+    assert estimate_card(card, visible, rounds_left=3, progress_weight=1.0) == pytest.approx(24 * 2 / 5)
+    # at the end only the real result counts
+    assert estimate_card(card, visible, rounds_left=0, progress_weight=1.0) == 0
 
 
 def test_estimate_counts_future_icons(region):
@@ -137,7 +165,7 @@ def test_estimate_final_without_future_equals_real_score():
 def test_estimate_final_values_future_potential(region):
     picky = region(1, req="stone=1", scoring="flat:10")  # sees no stone yet
     assert estimate_final([picky], [], rounds_left=0) == 0
-    assert estimate_final([picky], [], rounds_left=6) == pytest.approx(5)
+    assert estimate_final([picky], [], rounds_left=6) == pytest.approx(10 * (1 - math.exp(-6 * 18 / 68)))
 
 
 # ---------------------------------------------------------------- 6. the bot
@@ -193,8 +221,9 @@ def test_heuristic_beats_greedy():
 
 # ---------------------------------------------------------------- outlook (unseen cards, sanctuaries)
 
-from faraway.bots import heuristic_bot  # noqa: E402
-from faraway.bots.heuristic_bot import (  # noqa: E402
+from faraway.bots.heuristic import TARGETS  # noqa: E402
+from faraway.bots.heuristic import opening_book as book_module  # noqa: E402
+from faraway.bots.heuristic import (  # noqa: E402
     Outlook,
     expected_sanctuaries,
     future_count,
@@ -204,11 +233,11 @@ from faraway.cards import all_regions, all_sanctuaries  # noqa: E402
 
 
 def zero():
-    return {t: 0 for t in heuristic_bot.TARGETS}
+    return {t: 0 for t in TARGETS}
 
 
 def test_future_count_never_exceeds_what_is_left():
-    avg = {t: 0.5 for t in heuristic_bot.TARGETS}
+    avg = {t: 0.5 for t in TARGETS}
     left = {**zero(), "thistle": 1}
     outlook = Outlook(avg, left, avg, left, sanctuaries_expected=4)
     # 6 rounds × 0.5 would be 3 thistles, but only 1 thistle region and 1 thistle sanctuary are left
@@ -252,16 +281,16 @@ def test_sanctuary_now_counts_one_more(region):
 
 
 def test_outdated_book_is_ignored(tmp_path, monkeypatch):
-    monkeypatch.setattr(heuristic_bot, "BOOK_PATH", tmp_path / "book.json")
-    heuristic_bot.load_opening_book.cache_clear()
-    assert heuristic_bot.opening_book_status() == "missing"
+    monkeypatch.setattr(book_module, "BOOK_PATH", tmp_path / "book.json")
+    book_module.load_opening_book.cache_clear()
+    assert book_module.opening_book_status() == "missing"
 
-    heuristic_bot.save_opening_book({10: 8.0, 57: -7.0})
-    assert heuristic_bot.opening_book_status() == "ok"
-    assert heuristic_bot.load_opening_book()[10] == 8.0
+    book_module.save_opening_book({10: 8.0, 57: -7.0})
+    assert book_module.opening_book_status() == "ok"
+    assert book_module.load_opening_book()[10] == 8.0
 
-    monkeypatch.setattr(heuristic_bot, "bot_fingerprint", lambda: "a-newer-version")
-    heuristic_bot.load_opening_book.cache_clear()
-    assert heuristic_bot.opening_book_status() == "outdated"
-    assert heuristic_bot.load_opening_book() is None
-    heuristic_bot.load_opening_book.cache_clear()
+    monkeypatch.setattr(book_module, "bot_fingerprint", lambda: "a-newer-version")
+    book_module.load_opening_book.cache_clear()
+    assert book_module.opening_book_status() == "outdated"
+    assert book_module.load_opening_book() is None
+    book_module.load_opening_book.cache_clear()
