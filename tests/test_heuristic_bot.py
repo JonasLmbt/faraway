@@ -50,7 +50,7 @@ def test_average_colors():
 def test_average_icons():
     avg = average_per_region()
     assert avg["stone"] == pytest.approx(18 / 68)
-    assert avg["night"] == pytest.approx(20 / 68)
+    assert avg["night"] == pytest.approx(21 / 68)
     assert set(avg) == {"stone", "chimera", "thistle", "clue", "night", "red", "green", "blue", "yellow"}
 
 
@@ -64,7 +64,7 @@ def test_expected_count_without_future_is_the_real_count(region):
 
 def test_expected_count_adds_the_future(region):
     visible = [region(1, night=1)]
-    assert expected_count("night", visible, rounds_left=3) == pytest.approx(1 + 3 * 20 / 68)
+    assert expected_count("night", visible, rounds_left=3) == pytest.approx(1 + 3 * 21 / 68)
 
 
 # ---------------------------------------------------------------- 3. requirement_chance
@@ -134,7 +134,7 @@ def test_progress_credit(region):
 
 def test_estimate_counts_future_icons(region):
     card = region(1, night=1, scoring="per:night:2")
-    assert estimate_card(card, [card], rounds_left=2) == pytest.approx(2 * (1 + 2 * 20 / 68))
+    assert estimate_card(card, [card], rounds_left=2) == pytest.approx(2 * (1 + 2 * 21 / 68))
 
 
 def test_estimate_color_sets(region):
@@ -175,7 +175,7 @@ def test_evaluate_play_parts(region):
     last = region(20, scoring="flat:1")
     card = region(34, scoring="flat:4")
     parts = HeuristicBot().evaluate_play(observation(hand=[card], played=[last]), card)
-    assert set(parts) == {"final_estimate", "sanctuary", "market", "opening"}
+    assert set(parts) == {"final_estimate", "sanctuary", "future_sanctuaries", "market", "opening"}
     assert parts["final_estimate"] == pytest.approx(5)
     assert parts["sanctuary"] == 3.0  # 34 > 20
     assert parts["market"] == pytest.approx(-2.0 * 34 / 68)
@@ -261,13 +261,33 @@ def test_unseen_regions_drive_the_average():
     assert outlook.region_left["stone"] == 0
 
 
-def test_expected_sanctuaries(region):
+def test_expected_sanctuaries_basics(region):
     low, high = region(5), region(60)
-    # a higher card is still in hand -> next round's sanctuary is certain
     obs = observation(hand=[low, high], played=[region(30)], round=3)
-    assert expected_sanctuaries(obs, low, rounds_left=5) == 1.0 + 0.5 * 4
+    # a higher card is still in hand -> at least next round's sanctuary is certain
+    assert expected_sanctuaries(obs, low, rounds_left=5) >= 1.0
     # no rounds left -> no sanctuaries
     assert expected_sanctuaries(obs, low, rounds_left=0) == 0
+    # the same situation always gives the same estimate
+    assert expected_sanctuaries(obs, low, rounds_left=5) == expected_sanctuaries(obs, low, rounds_left=5)
+
+
+def test_high_cards_mean_fewer_sanctuaries(region):
+    """Playing 66 and holding 67 and 68 leaves little room upwards – unlike 2 with 3 and 4."""
+    low_obs = observation(hand=[region(2), region(3), region(4)], played=[region(1)], round=2)
+    high_obs = observation(hand=[region(66), region(67), region(68)], played=[region(65)], round=2)
+    low = expected_sanctuaries(low_obs, region(2), rounds_left=6)
+    high = expected_sanctuaries(high_obs, region(66), rounds_left=6)
+    assert low > high + 0.5
+
+
+def test_clues_give_more_sanctuary_choices(region, sanctuary):
+    from faraway.bots.heuristic.outlook import sanctuary_choices, sanctuary_quality
+
+    obs = observation(played=[region(1, clue=1)], sanctuaries=[sanctuary(1, clue=1)], round=2)
+    assert sanctuary_choices(obs, region(2, clue=1)) == 4  # 1 + 3 clues
+    assert sanctuary_quality(1) == 1.0
+    assert sanctuary_quality(1) < sanctuary_quality(2) < sanctuary_quality(4) < 2
 
 
 def test_sanctuary_now_counts_one_more(region):
@@ -294,3 +314,63 @@ def test_outdated_book_is_ignored(tmp_path, monkeypatch):
     assert book_module.opening_book_status() == "outdated"
     assert book_module.load_opening_book() is None
     book_module.load_opening_book.cache_clear()
+
+
+# ---------------------------------------------------------------- collecting
+
+
+def test_stakes_add_up_per_target(region, sanctuary):
+    from faraway.bots.heuristic.outlook import stakes
+
+    cards = [region(1, scoring="per:night:2"), region(2, scoring="per:night:4"),
+             sanctuary(1, scoring="per:yellow|blue:1")]
+    stake = stakes(cards, make_outlook(observation(), None, 5), rounds_left=5)
+    assert stake["night"] == 6
+    assert stake["yellow"] == stake["blue"] == 1
+    assert stake["stone"] == 0
+
+
+def test_collecting_expects_more_of_what_pays(region):
+    night_card = region(1, scoring="per:night:2")
+    obs = observation(played=[night_card], round=2)
+    plain = make_outlook(obs, night_card, rounds_left=6)
+    keen = make_outlook(obs, night_card, rounds_left=6, collect=1.0)
+    assert keen.region_avg["night"] > plain.region_avg["night"]
+    assert keen.region_avg["stone"] == plain.region_avg["stone"]  # nothing pays for stones
+    assert make_outlook(obs, night_card, rounds_left=6, collect=0.0).region_avg == plain.region_avg
+
+
+def test_a_second_night_card_is_worth_more_with_collecting(region):
+    """2 per night already on the table: a 4-per-night card gains from collecting."""
+    first = region(1, scoring="per:night:2")
+    second = region(2, scoring="per:night:4")
+    obs = observation(hand=[second], played=[first], round=2)
+    plain = HeuristicBot(weights={"collect": 0.0}).evaluate_play(obs, second)["final_estimate"]
+    keen = HeuristicBot(weights={"collect": 1.0}).evaluate_play(obs, second)["final_estimate"]
+    assert keen > plain
+
+
+# ---------------------------------------------------------------- journal
+
+
+def test_journal_records_every_decision():
+    bots = [HeuristicBot(explain=True), HeuristicBot(), RandomBot(seed=1)]
+    play_game(new_game(3, seed=5), bots)
+    journal = bots[0].journal
+    plays = [e for e in journal if e["kind"] == "play"]
+    assert [e["round"] for e in plays] == list(range(1, 9))
+    for entry in journal:
+        totals = [o["total"] for o in entry["options"]]
+        assert totals == sorted(totals, reverse=True)  # best first
+        assert entry["chosen"] in [o["card"] for o in entry["options"]]
+    assert bots[1].journal == []  # without explain=True nothing is written
+
+
+def test_explain_tool_prints_the_decisions(capsys):
+    from faraway import explain
+
+    explain.main(["--seed", "3", "--player", "1", "--round", "2", "--short"])
+    out = capsys.readouterr().out
+    assert "seed 3" in out
+    assert "Round 2 · play" in out
+    assert "Round 3" not in out

@@ -30,7 +30,7 @@ from typing import Any
 import random
 
 from faraway.bots.registry import BOTS, ready_bots
-from faraway.cards import Card, ColorSet, Flat, Icons, Per, Region, Sanctuary
+from faraway.cards import Card, ColorSet, Flat, Icons, Per, Region, Sanctuary, all_regions, all_sanctuaries
 from faraway.game import (
     ROUNDS,
     GameState,
@@ -140,6 +140,7 @@ class Room:
     clients: dict[Any, str] = field(default_factory=dict)  # websocket -> token
     last_activity: float = field(default_factory=time.monotonic)
     task: asyncio.Task | None = None
+    seed: int | None = None  # seed of the current game (python -m faraway.explain --seed …)
 
     # ---------------------------------------------------------------- lobby
 
@@ -168,7 +169,7 @@ class Room:
             raise RoomError("unknown_bot")
         n = sum(s.kind == kind for s in self.seats) + 1
         name = f"{kind.capitalize()} {n}"
-        self.seats.append(Seat(name=name, bot=BOTS[kind](None), kind=kind))
+        self.seats.append(Seat(name=name, bot=make_room_bot(kind), kind=kind))
 
     def remove_seat(self, index: int) -> None:
         if self.phase != "lobby":
@@ -186,7 +187,11 @@ class Room:
         self.phase = "playing"
         self.events = []
         self.pending = {}
-        self.state = new_game(len(self.seats))
+        self.seed = secrets.randbelow(1_000_000)
+        self.state = new_game(len(self.seats), seed=self.seed)
+        for seat in self.seats:
+            if seat.is_bot and hasattr(seat.bot, "journal"):
+                seat.bot.journal = []  # a fresh journal for every game
         self.task = asyncio.create_task(self._run_game())
 
     def back_to_lobby(self) -> None:
@@ -359,6 +364,10 @@ class Room:
                     region_points=list(result.region_points),
                     sanctuary_points=list(result.sanctuary_points),
                 )
+                # Why did the bot play like that? Only after the game – during
+                # the game the journal would reveal the bot's hand.
+                if self.phase == "over" and seat.is_bot and getattr(seat.bot, "journal", None):
+                    info["journal"] = journal_json(seat.bot.journal)
             seats.append(info)
 
         view: dict[str, Any] = {
@@ -372,6 +381,8 @@ class Room:
             "bot_kinds": ready_bots(),
             "events": self.events,
         }
+        if self.phase == "over" and self.seed is not None:
+            view["seed"] = self.seed
         if state is not None:
             view.update(
                 round=min(state.round, ROUNDS),
@@ -394,6 +405,24 @@ class Room:
                 await ws.send_json(self.view_for(token))
             except Exception:
                 self.clients.pop(ws, None)
+
+
+def journal_json(journal: list[dict]) -> list[dict]:
+    """A bot journal (see bots/heuristic/bot.py) with full card data for the browser."""
+    out = []
+    for entry in journal:
+        cards = all_sanctuaries() if entry["kind"] == "sanctuary" else all_regions()
+        options = [{**option, "card": card_json(cards[option["card"]])} for option in entry["options"]]
+        out.append({**entry, "options": options})
+    return out
+
+
+def make_room_bot(kind: str):
+    """A bot for a room seat. Bots that can explain themselves keep a journal."""
+    bot = BOTS[kind](None)
+    if hasattr(bot, "explain"):
+        bot.explain = True
+    return bot
 
 
 def clean_name(name: str) -> str:

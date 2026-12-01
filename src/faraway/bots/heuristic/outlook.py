@@ -25,11 +25,12 @@ chimera, thistle, clue, night) and the four colors.
 
 from __future__ import annotations
 
+import random
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 
-from faraway.cards import ICON_NAMES, Card, Color, Region, all_regions
+from faraway.cards import ICON_NAMES, Card, Color, Per, Region, all_regions
 from faraway.game import Observation
 from faraway.scoring import count
 
@@ -47,6 +48,7 @@ class Outlook:
     sanctuary_avg[t]      the same for one future sanctuary
     sanctuary_left[t]     ... and for all unseen sanctuaries together
     sanctuaries_expected  how many more sanctuaries I will probably get
+    sanctuary_choices     how many sanctuaries I draw each time (1 + clue icons)
 
     Example: region_avg["stone"] = 0.21, region_left["stone"] = 4
     """
@@ -56,6 +58,7 @@ class Outlook:
     sanctuary_avg: dict[str, float]
     sanctuary_left: dict[str, int]
     sanctuaries_expected: float = 0.0
+    sanctuary_choices: int = 1
 
     def __hash__(self) -> int:  # dicts aren't hashable; identity is good enough here
         return id(self)
@@ -88,45 +91,177 @@ def average_per_region() -> dict[str, float]:
     return default_outlook().region_avg
 
 
+SIMULATIONS = 64  # how many imagined futures expected_sanctuaries() plays through
+
+
 def expected_sanctuaries(obs: Observation, last_card: Region | None, rounds_left: int) -> float:
     """How many more sanctuaries will I probably get after playing `last_card`?
 
     Rule of the game: you get a sanctuary when your card is HIGHER than your
-    card of the round before.
+    card of the round before. Whether that happens depends on the NUMBERS of
+    your coming cards – if you hold 60, 65 and 68, you'll rarely get one.
 
-    next round    1.0 if a card left in my hand is higher than last_card –
-                  I can simply play it then.
-                  Otherwise: the chance that a card I take from the market is
-                  higher, estimated by the share of unseen regions above it.
-    later rounds  0.5 each (a random next card is higher about half the time)
+    So instead of a fixed guess, this plays the rest of the game through
+    many times in fast-forward, looking at card NUMBERS only:
 
-    Never more than there are sanctuaries left.
+        my hand = the cards I still hold (known!)
+        before each round I take one card from the market
+              -> imagined as a random card from the unseen regions
+        next round:   if a card in my hand is higher, I play the smallest
+                      such card (a sanctuary I can be sure of, and the
+                      threshold stays as low as possible)
+        later rounds: I play a random card from my hand – the other parts
+                      of the bot decide what I really play, this only
+                      estimates how often "higher than before" happens
+        count the rounds where the card was higher than the one before
 
-    Example: last card 20, hand still holds a 45, 4 rounds left
-             -> 1.0 + 0.5 × 3 = 2.5
+    The average over SIMULATIONS imagined futures is the estimate. It is
+    never more than there are sanctuaries left.
+
+    Examples (4 rounds left, measured with this function):
+        play 20, still holding 45 and 66   -> 2.6
+        play 60, still holding 65 and 68   -> 2.2   (high cards: less room upwards)
+        play  5, still holding  8 and 12   -> 3.0   (low cards: plenty of room)
     """
     if rounds_left <= 0:
         return 0.0
-    if last_card is None:  # nothing played yet: the next card can't give a sanctuary
-        return min(0.5 * (rounds_left - 1), len(obs.unseen_sanctuaries()))
 
-    hand_left = [c for c in obs.hand if c.id != last_card.id]
-    if any(c.id > last_card.id for c in hand_left):
-        next_round = 1.0
-    else:
-        unseen = obs.unseen_regions()
-        next_round = sum(c.id > last_card.id for c in unseen) / max(1, len(unseen))
+    hand = [c.id for c in obs.hand if last_card is None or c.id != last_card.id]
+    unseen = [c.id for c in obs.unseen_regions()]
+    start = last_card.id if last_card is not None else None
 
-    expected = next_round + 0.5 * (rounds_left - 1)
-    return min(expected, len(obs.unseen_sanctuaries()))
+    # A fixed seed per situation: the same situation always gives the same
+    # estimate (important for reproducible games and tests).
+    rng = random.Random(hash((start, tuple(sorted(hand)), rounds_left, len(unseen))))
 
-    # IDEA: 0.5 for later rounds ignores how high your cards are. If you
-    # play 60, 65, 68 in a row you won't get much after that.
-    # IDEA: more clue icons = more sanctuaries to choose from = BETTER ones.
+    total = 0
+    for _ in range(SIMULATIONS):
+        my_hand = list(hand)
+        deck = rng.sample(unseen, min(len(unseen), rounds_left))  # market picks, in order
+        previous = start
+        for round_index in range(rounds_left):
+            if deck:
+                my_hand.append(deck.pop())  # take a card from the market
+            if not my_hand:
+                break
+            higher = [n for n in my_hand if previous is not None and n > previous]
+            if round_index == 0 and higher:
+                card = min(higher)  # the sure sanctuary next round
+            else:
+                card = rng.choice(my_hand)
+            if previous is not None and card > previous:
+                total += 1
+            my_hand.remove(card)
+            previous = card
+
+    return min(total / SIMULATIONS, len(obs.unseen_sanctuaries()))
+
+
+def sanctuary_choices(obs: Observation, last_card: Region | None) -> int:
+    """How many sanctuaries will I draw to choose from? 1 + my clue icons.
+
+    Clue icons on my regions (including the card I'm about to play) and on
+    my sanctuaries count.
+    """
+    cards = list(obs.my_played) + list(obs.my_sanctuaries)
+    if last_card is not None and last_card not in obs.my_played:
+        cards.append(last_card)
+    return 1 + count("clue", cards)
+
+
+def sanctuary_quality(choices: int) -> float:
+    """How much better is the BEST of `choices` sanctuaries than a single random one?
+
+    If sanctuary values were spread evenly, the best of n random draws is on
+    average at the n/(n+1) point of the range, a single draw at 1/2. Their
+    ratio is the quality factor:
+
+        1 choice  -> 1.00      2 choices -> 1.33
+        3 choices -> 1.50      4 choices -> 1.60   (approaches 2)
+
+    A rough but reasonable model: each extra clue helps, but less and less.
+    """
+    n = max(1, choices)
+    return 2 * n / (n + 1)
+
+
+COLLECT_CANDIDATES = 2  # how many cards per round I can realistically pick between
+COLLECT_HALF = 6.0  # stake (points per item) at which I chase a target half of the time
+
+
+def stakes(cards: Sequence[Card], base: Outlook, rounds_left: int) -> dict[str, float]:
+    """How many points is ONE more `target` worth to my cards right now?
+
+    Every "per" card that will see future cards counts – that is all my
+    regions (future regions are placed to their right) and all my
+    sanctuaries. A region whose requirement is unlikely counts less:
+
+        "2 per night" (no requirement)                -> night: 2
+        + "4 per night" (needs 1 thistle, chance 0.6) -> night: 2 + 2.4 = 4.4
+        + "1 per yellow or blue"                      -> yellow: 1, blue: 1
+    """
+    from faraway.bots.heuristic.probability import requirement_chance  # (avoids a circular import)
+
+    stake = {t: 0.0 for t in TARGETS}
+    for card in cards:
+        if not isinstance(card.scoring, Per):
+            continue
+        chance = 1.0
+        if isinstance(card, Region):
+            chance = requirement_chance(card.requirement, cards, rounds_left, base)
+        for target in card.scoring.targets:
+            stake[target] += chance * card.scoring.points
+    return stake
+
+
+def collect_focus(cards: Sequence[Card], base: Outlook, unseen: Sequence[Card], rounds_left: int,
+                  collect: float) -> dict[str, float]:
+    """Future region averages for a player who CHASES what their cards pay for.
+
+    The plain outlook assumes my future regions are random cards. But I
+    choose them! With "2 per night" + "4 per night" on the table, every night
+    is worth 6 points to me, so I will grab night cards whenever I can.
+
+    Model for each target t:
+        has      share of unseen regions that carry t at all (e.g. 0.29)
+        per_hit  how many t such a card carries on average
+        found    chance that one of my COLLECT_CANDIDATES options has t
+                 = 1 − (1 − has)^candidates
+        pursue   how often I actually go for t:
+                 collect × stake[t] / (COLLECT_HALF + all stakes together)
+                 (several targets compete for the same card, so they share)
+
+        new average = (1 − pursue) × random average + pursue × found × per_hit
+
+    Why this rewards stacking: the second night card raises the stake, the
+    stake raises the expected nights, and MORE nights make BOTH night cards
+    worth more – so 2 + 4 per night is worth more than 2 + 4 apart.
+    """
+    if collect <= 0 or rounds_left <= 0:
+        return base.region_avg
+    stake = stakes(cards, base, rounds_left)
+    total_stake = sum(stake.values())
+    if total_stake == 0:
+        return base.region_avg
+
+    n = max(1, len(unseen))
+    focused = dict(base.region_avg)
+    for target, s in stake.items():
+        if s <= 0:
+            continue
+        carriers = sum(1 for card in unseen if count(target, [card]) > 0)
+        if carriers == 0:
+            continue
+        has = carriers / n
+        per_hit = base.region_avg[target] / has
+        found = 1 - (1 - has) ** COLLECT_CANDIDATES
+        pursue = min(1.0, collect * s / (COLLECT_HALF + total_stake))
+        focused[target] = (1 - pursue) * base.region_avg[target] + pursue * found * per_hit
+    return focused
 
 
 def make_outlook(obs: Observation, last_card: Region | None, rounds_left: int,
-                 sanctuary_now: bool = False) -> Outlook:
+                 sanctuary_now: bool = False, collect: float = 0.0) -> Outlook:
     """The outlook of one player, using everything the Observation shows.
 
     obs            what the player knows
@@ -134,11 +269,21 @@ def make_outlook(obs: Observation, last_card: Region | None, rounds_left: int,
     rounds_left    how many more region cards will follow it
     sanctuary_now  does last_card give a sanctuary in THIS round already?
                    (Then one more sanctuary is certain.)
+    collect        0 … 1: how much I chase what my cards pay for (collect_focus)
     """
-    region_avg, region_left = _averages(obs.unseen_regions())
+    unseen = obs.unseen_regions()
+    region_avg, region_left = _averages(unseen)
     sanctuary_avg, sanctuary_left = _averages(obs.unseen_sanctuaries())
     expected = expected_sanctuaries(obs, last_card, rounds_left) + (1.0 if sanctuary_now else 0.0)
-    return Outlook(region_avg, region_left, sanctuary_avg, sanctuary_left, expected)
+    choices = sanctuary_choices(obs, last_card)
+    outlook = Outlook(region_avg, region_left, sanctuary_avg, sanctuary_left, expected, choices)
+    if collect > 0:
+        mine = list(obs.my_played) + list(obs.my_sanctuaries)
+        if last_card is not None and last_card not in obs.my_played:
+            mine.append(last_card)
+        focused = collect_focus(mine, outlook, unseen, rounds_left, collect)
+        outlook = Outlook(focused, region_left, sanctuary_avg, sanctuary_left, expected, choices)
+    return outlook
 
     # IDEA: your own HAND is known and will (mostly) be played. Its icons are
     # a better guess for the next one or two cards than the unseen average.

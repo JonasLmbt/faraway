@@ -67,11 +67,10 @@ const TerminalView = (() => {
   function banner() {
     print(
       "",
-      bold("  ╔══════════════════════════════════╗"),
-      bold("  ║      REGIONS  &  SANCTUARIES     ║"),
-      bold("  ╚══════════════════════════════════╝"),
+      bold("  ╔══════════════════╗"),
+      bold("  ║     FARAWAY      ║"),
+      bold("  ╚══════════════════╝"),
       "",
-      "  " + t("t_welcome"),
       "  " + dim(t("t_hint")),
       "",
     );
@@ -169,9 +168,30 @@ const TerminalView = (() => {
     const ranking = v.seats.map((s) => s).sort((a, b) => b.score - a.score);
     out.push("", bold(`══════ ${t("e_over")} ${"═".repeat(40)}`));
     ranking.forEach((s, i) => out.push(`  ${i + 1}. ${pad(s.name, 10)} ${String(s.score).padStart(3)}`));
+    if (v.seed !== undefined) out.push("", dim(t("seed_line", { seed: v.seed })));
     out.push("", dim(v.is_host ? t("t_over_cmds_host") : t("t_over_cmds_guest")));
     print(...out);
     setPrompt("> ");
+  }
+
+  // A bot's journal: every option it considered, best first (after the game).
+  function showWhy(v, args) {
+    if (v.phase !== "over") return print(t("t_why_after"));
+    const seat = v.seats[Number(args[0]) - 1];
+    if (!seat) return print(t("t_why_usage"));
+    if (!seat.journal) return print(t("t_why_none"));
+    const round = args[1] ? Number(args[1]) : null;
+    const out = ["", bold(t("why_title", { who: seat.name })), dim(wrap(t("why_hint")))];
+    for (const entry of seat.journal) {
+      if (round !== null && entry.round !== round) continue;
+      out.push("", bold(`${t("round")} ${entry.round} · ${t("j_" + entry.kind)}`));
+      for (const o of entry.options) {
+        const chosen = o.card.id === entry.chosen;
+        const mark = chosen ? A.bold + "▶" : " ";
+        out.push(`  ${mark} ${o.total.toFixed(1).padStart(6)}  ${tag(o.card)}  ${dim("= " + partsText(o.parts))}${A.reset}`);
+      }
+    }
+    print(...out);
   }
 
   // ------------------------------------------------------------ react to new views
@@ -299,6 +319,7 @@ const TerminalView = (() => {
     if (c === "start") return Game.send({ action: "start" });
     if (c === "takeover") return Game.send({ action: "takeover", seat: Number(args[0]) - 1 });
     if (c === "lobby") return Game.send({ action: "lobby" });
+    if (c === "why" || c === "warum") return showWhy(v, args);
     print(t("t_unknown"));
   }
 

@@ -323,6 +323,16 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4
 .choose { text-align: center; color: #f3e4c4; }
 .choose h2 { margin-bottom: 18px; }
 .rules p { margin: 0; }
+.overlay .sheet.why { width: min(760px, 96vw); }
+.why-hint { font-size: .85rem; color: var(--muted); margin: 0; }
+.why-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.why-entry h3 { margin: 0 0 6px; font-size: 1rem; }
+.why-option { display: grid; grid-template-columns: auto 5em 1fr; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 8px; }
+.why-option.chosen { background: var(--paper-2); box-shadow: inset 3px 0 0 var(--accent); }
+.why-option .card { margin: 0; }
+.why-total { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.why-parts { font-size: .85rem; color: var(--muted); }
+@media (max-width: 560px) { .why-option { grid-template-columns: auto 1fr; } .why-parts { grid-column: 1 / -1; } }
 .rules h3 { margin-bottom: 2px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px; border-radius: 8px; background: var(--paper-2); }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: 1rem; }

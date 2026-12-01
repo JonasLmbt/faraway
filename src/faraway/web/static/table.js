@@ -40,27 +40,48 @@ const TableView = (() => {
     root.querySelector("#home").onclick = () => Game.leave();
   }
 
-  function nameForm(title, buttonText, onSubmit) {
+  // Start screen: your name, then create a room – or enter a code and join one.
+  function nameForm(title, buttonText, onSubmit, { withJoin = false } = {}) {
     sheet(`
       <h1>${esc(title)}</h1>
-      <p class="muted">${t("t_welcome")}</p>
       <form id="f" class="stack">
         <div><label for="name">${t("your_name")}</label>
         <input id="name" type="text" maxlength="20" autocomplete="nickname" required value="${esc(load("name") || "")}"></div>
-        <button type="submit">${esc(buttonText)}</button>
+        <div id="codefield" hidden><label for="code">${t("code_label")}</label>
+        <input id="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" class="code"></div>
+        <div class="row">
+          <button type="submit" id="go">${esc(buttonText)}</button>
+          ${withJoin ? `<button type="button" class="ghost" id="tojoin">${t("join")}</button>` : ""}
+        </div>
       </form>`);
     const input = root.querySelector("#name");
+    const code = root.querySelector("#code");
+    code.oninput = () => (code.value = code.value.toUpperCase().replace(/[^A-Z]/g, ""));
+    let joining = false;
+    const toJoin = root.querySelector("#tojoin");
+    if (toJoin) toJoin.onclick = () => {
+      // switch the form: the code field appears, the main button joins
+      joining = !joining;
+      root.querySelector("#codefield").hidden = !joining;
+      code.required = joining;
+      root.querySelector("#go").textContent = joining ? t("join_go") : buttonText;
+      toJoin.textContent = joining ? t("create") : t("join");
+      (joining ? code : input).focus();
+    };
     root.querySelector("#f").onsubmit = async (e) => {
       e.preventDefault();
       const name = input.value.trim();
       if (!name) return;
       save("name", name);
-      try { await onSubmit(name); } catch (err) { App.toast(t("error", { e: t(err.message) })); }
+      try {
+        if (joining) await Game.join(code.value.trim(), name);
+        else await onSubmit(name);
+      } catch (err) { App.toast(t("error", { e: t(err.message) })); }
     };
   }
 
-  function renderHome() { nameForm(t("title"), t("create"), (name) => Game.create(name)); }
-  function renderJoin() { nameForm(t("join_title", { code: Game.code }), t("join"), (name) => Game.join(Game.code, name)); }
+  function renderHome() { nameForm(t("title"), t("create"), (name) => Game.create(name), { withJoin: true }); }
+  function renderJoin() { nameForm(t("join_title", { code: Game.code }), t("join_go"), (name) => Game.join(Game.code, name)); }
 
   function renderLobby(v) {
     const link = `${location.origin}/r/${v.code}`;
@@ -122,6 +143,7 @@ const TableView = (() => {
       s.waiting ? `<span class="thinking" title="${t("waiting")}">…</span>` : "",
       v.is_host && !s.connected && !s.bot && !over
         ? `<button class="ghost small" data-takeover="${i}">${t("takeover")}</button>` : "",
+      over && s.journal ? `<button class="ghost small" data-why="${i}">${t("why")}</button>` : "",
     ].join("");
     const backs = over ? "" : `<div class="held">${Array.from({ length: s.hand_size }, (_, k) =>
       Cards.back("region", { size: "s", style: `transform:rotate(${(k - (s.hand_size - 1) / 2) * 8}deg)` })).join("")}</div>`;
@@ -248,6 +270,8 @@ const TableView = (() => {
     };
     root.querySelectorAll("[data-takeover]").forEach((b) =>
       (b.onclick = () => Game.send({ action: "takeover", seat: Number(b.dataset.takeover) })));
+    root.querySelectorAll("[data-why]").forEach((b) =>
+      (b.onclick = () => showWhy(v.seats[Number(b.dataset.why)])));
     if (over) {
       // after closing the score sheet, clicking "Game over" opens it again
       const promptEl = root.querySelector(".prompt");
@@ -266,6 +290,7 @@ const TableView = (() => {
     const ranking = v.seats.slice().sort((a, b) => b.score - a.score);
     return `<div class="overlay"><div class="sheet">
         <h2>${t("final")}</h2>
+        ${v.seed !== undefined ? `<p class="why-hint">${esc(t("seed_line", { seed: v.seed }))}</p>` : ""}
         <ol class="ranking">${ranking.map((s, n) => `<li><span>${n + 1}.</span><span>${esc(s.name)}</span><span class="s">${s.score}</span></li>`).join("")}</ol>
         <div class="row">
           <button class="ghost" id="closefinal">${t("close")}</button>
@@ -273,6 +298,41 @@ const TableView = (() => {
           <button class="ghost" id="leavefinal">${t("leave")}</button>
         </div>
       </div></div>`;
+  }
+
+  // ------------------------------------------------------------ why did the bot play like that?
+
+  function whyHTML(seat, round) {
+    const rounds = [...new Set(seat.journal.map((e) => e.round))];
+    const tabs = [null, ...rounds].map((r) =>
+      `<button class="small ${r === round ? "" : "ghost"}" data-why-round="${r ?? ""}">${r ?? t("why_all")}</button>`).join("");
+    const entries = seat.journal.filter((e) => round === null || e.round === round).map((e) => `
+      <div class="why-entry">
+        <h3>${t("round")} ${e.round} · ${t("j_" + e.kind)}</h3>
+        ${e.options.map((o) => `
+          <div class="why-option ${o.card.id === e.chosen ? "chosen" : ""}">
+            ${Cards.face(o.card, { size: "s" })}
+            <div class="why-total">${o.card.id === e.chosen ? "▶ " : ""}${o.total.toFixed(1)}</div>
+            <div class="why-parts">${esc(partsText(o.parts))}</div>
+          </div>`).join("")}
+      </div>`).join("");
+    return `<div class="overlay" id="why"><div class="sheet why">
+        <div class="row"><h2 style="margin:0;flex:1">${esc(t("why_title", { who: seat.name }))}</h2>
+          <button class="ghost small" id="closewhy" aria-label="close">✕</button></div>
+        <p class="why-hint">${esc(t("why_hint"))}</p>
+        <div class="why-tabs">${tabs}</div>
+        ${entries}
+      </div></div>`;
+  }
+
+  function showWhy(seat, round = null) {
+    document.getElementById("why")?.remove();
+    document.body.insertAdjacentHTML("beforeend", whyHTML(seat, round));
+    const el = document.getElementById("why");
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    document.getElementById("closewhy").onclick = () => el.remove();
+    el.querySelectorAll("[data-why-round]").forEach((b) =>
+      (b.onclick = () => showWhy(seat, b.dataset.whyRound ? Number(b.dataset.whyRound) : null)));
   }
 
   function rulesHTML() {

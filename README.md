@@ -1,60 +1,123 @@
-# Faraway – Engine, Bots, Online-Server
+# Faraway – rules engine, bots and an online table
 
-## Setup
+A hobby project to get back into Python: the card game **Faraway** rebuilt as a
+Python rules engine, a set of bots that try to play it as well as possible, and
+a small website where friends and bots sit at the same table.
+
+> **Unofficial fan project.** Faraway is a game by Johannes Goupy and Corentin
+> Lebrat, published by Catch Up Games. This repository is not affiliated with
+> them. It is meant for learning and for playing with people who own the game –
+> if you like it, buy the real thing.
+
+- **Play online:** https://faraway.lmbt.app – create a room, share the code,
+  add bots. It starts as a terminal (type `help`); the icon in the top right
+  turns it into a wooden table and back at any time.
+- **Play locally:** `python -m faraway` in your terminal, against bots.
+
+## The game in 30 seconds
+
+Everyone plays 8 region cards in a row, one per round. A card played *higher*
+than your previous one earns a sanctuary. After each round you pick a new card
+from a market – lower numbers pick first. The twist: the row is scored
+**backwards**, from the last card to the first, and each card only sees the
+cards played *after* it. So the cards you play early decide what your late
+cards are worth. Full rules: the **i** icon on the website, or `rules` in the
+terminal.
+
+## What's in here
+
+```
+cards.xlsx                     all 68 regions and 45 sanctuaries as data
+src/faraway/
+  cards.py                     card types and the loader for cards.xlsx
+  scoring.py                   final scoring (right to left)
+  game.py                      game state, rounds, sanctuaries, market;
+                               Observation = what one player may see
+  runner.py                    plays a game with any mix of bots
+  cli.py                       play in the terminal (English/German)
+  arena.py                     bots against bots, with statistics
+  opening.py                   which card is the best first card?
+  explain.py                   replay a game and show why the bots chose what they chose
+  bots/
+    random_bot.py              plays at random
+    greedy_bot.py              takes what scores most right now
+    mean_bot.py                plays low cards to pick first and takes what the others want
+    heuristic/                 the strongest bot, split into readable parts (see below)
+    registry.py                all bots in one place (arena + website)
+  web/                         Starlette + WebSockets server and the browser client
+tests/                         pytest, one file per module
+deploy/                        Dockerfile, docker-compose, nginx, deploy script
+results/                       measurement output (opening ranking)
+```
+
+## The bots
+
+| bot       | idea | wins in a 3-player game against the other two |
+|-----------|------|------|
+| random    | baseline | – |
+| greedy    | maximise the current score | 15 % |
+| mean      | play low, take the card the next player wants | 14 % |
+| heuristic | estimate the **final** score of every option | 71 % |
+
+The heuristic bot (`src/faraway/bots/heuristic/`) is written to be read, in this order:
+
+1. `outlook.py` – what can still come? Averages over the cards nobody has seen
+   yet, how many sanctuaries I will probably still get (a quick simulation
+   over card numbers), how many sanctuaries I can choose from (clue icons).
+2. `probability.py` – how likely is a requirement like "needs 3 stones" to be
+   met at the end? (Poisson distribution, capped by what is left.)
+3. `estimate.py` – expected points of a card and of a whole row.
+4. `opening_book.py` – precomputed value of every card as the first card.
+5. `bot.py` – the three decisions, each value split into named parts
+   (`final_estimate`, `sanctuary`, `future_sanctuaries`, `market`, `opening`).
+
+Every change is measured in the arena before it stays. Ideas that did *not*
+help are kept in the code with weight 0 and a note, so they can be tried again.
+
+### Why did the bot do that?
+
+```powershell
+python -m faraway.explain --seed 4711 --player 3            # every decision of player 3
+python -m faraway.explain --seed 4711 --player 3 --round 7  # only round 7
+```
+
+prints every option the bot considered with its value and the parts it is
+made of. On the website the same appears after a game: `why N` in the terminal,
+or the **Why?** button next to a bot at the table.
+
+## Getting started
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
 
-## Struktur
-
-```
-cards.xlsx                 Kartendaten (Blätter: regions, sanctuaries)
-src/faraway/
-  cards.py                 ✅ Typen + Loader (fertig, als Vorlage)
-  scoring.py               ✏️  Endwertung – Schritt 1
-  game.py                  ✏️  Spielablauf – Schritt 2
-  bots/base.py             Bot-Schnittstelle
-tests/
-  conftest.py              Fabriken: region(...), sanctuary(...)
-  test_cards.py            ✅ grün
-  test_scoring.py          🔴 wird grün, sobald scoring.py steht
-```
-
-## Fahrplan
-
-1. **Wertung** – `scoring.py` implementieren, bis `pytest tests/test_scoring.py` grün ist.
-   Danach eigene Tests mit echten Karten (`all_regions()[41]`) und nachgerechneten Partien.
-2. **Spielablauf** – `game.py`: Aufbau, Runden, Heiligtümer, Markt. Tests für jede Regel.
-3. **Simulator** – Bots gegeneinander spielen lassen, Siegquoten und Ø-Punkte messen.
-4. **Bots** – Zufall → Greedy → Heuristik → ISMCTS → gelernte Bewertung.
-   Optional: Bot, der seine Züge begründet, bzw. LLM-Bot mit Suchbot als Werkzeug.
-5. **Online** – FastAPI + WebSockets, eigenes neutrales Frontend, Deployment auf den Server.
-
-## Terminal und Web
-
 ```powershell
-python -m faraway              # im Terminal gegen Bots spielen (--lang de, --bots 4, --watch)
-python -m faraway.web          # Webserver lokal auf http://127.0.0.1:8095
-powershell -File deploy\deploy.ps1   # aktuellen Stand auf den Server bringen
+python -m faraway                                     # play in the terminal (--lang de, --bots 3, --watch)
+python -m faraway.web                                 # website on http://127.0.0.1:8095
+python -m faraway.arena --bots greedy,heuristic,mean --games 300 --jobs 8
+python -m faraway.opening --games 300 --jobs 8        # rank all opening cards
+python -m faraway.opening --save-book --jobs 8        # rebuild the heuristic bot's opening book
 ```
 
-Server: Docker-Container `faraway` (127.0.0.1:8095) in `~/faraway`, nginx-Seite
-`faraway.lmbt.app`, HTTPS über den Cloudflare-Tunnel. Die Website startet als schwarzes
-Terminal (Befehle: `help`); das Symbol oben rechts schaltet jederzeit auf den Holztisch um –
-beides sind nur zwei Ansichten desselben Raums (`src/faraway/web/static/terminal.js` und `table.js`).
+The opening book belongs to one version of the heuristic bot: whenever its
+code changes, the arena reports the book as outdated and the bot ignores it
+until it is rebuilt.
 
-## Bots
+Adding a bot: write a class with `choose_region_to_play`, `choose_sanctuary`
+and `choose_from_market` (see `bots/base.py`), add one line to
+`bots/registry.py`, and it shows up in the arena and on the website.
 
-```powershell
-python -m pytest tests/test_greedy_bot.py -x -v       # GreedyBot schreiben (src/faraway/bots/greedy_bot.py)
-python -m faraway.arena --bots random,greedy --games 1000 --jobs 4
-```
+## Deployment
 
-Neue Bots in `BOTS` in `src/faraway/arena.py` eintragen.
+The website runs in a Docker container behind nginx and a Cloudflare tunnel;
+`deploy/deploy.ps1` copies the source to the server and rebuilds the container.
+Rooms live in memory – a restart ends running games.
 
-Nächster Bot: `src/faraway/bots/heuristic_bot.py`, Tests in `tests/test_heuristic_bot.py`,
-messen mit `--bots greedy,heuristic`.
+## Roadmap
+
+- Endgame search: in the last rounds, compute the best order of the remaining cards exactly.
+- Market choice that also values clue icons and completing colour sets.
+- Search-based bot (ISMCTS) and a learned evaluation.

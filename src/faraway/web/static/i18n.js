@@ -4,14 +4,14 @@
 
 const TEXTS = {
   en: {
-    title: "Regions & Sanctuaries",
+    title: "Faraway",
     // cards
     stone: "stone", chimera: "chimera", thistle: "thistle", clue: "clue", night: "night",
     red: "red", green: "green", blue: "blue", yellow: "yellow",
     needs: "needs", per: "per", points_word: "points", color_set: "color set",
     set_long: "set of all 4 colors",
     // general
-    your_name: "Your name", create: "Create room", join: "Join room", join_title: "Join room {code}",
+    your_name: "Your name", create: "Create room", join: "Join room", join_go: "Join", code_label: "Room code", join_title: "Join room {code}",
     room: "Room", share: "Share this link to invite friends:", copy: "Copy link", copied: "Link copied",
     players: "Players", add_bot: "Add bot", remove: "Remove", start: "Start game",
     host: "host", bot: "bot", you: "you", offline: "offline",
@@ -37,9 +37,15 @@ const TEXTS = {
     invalid_choice: "That is not a valid choice.", cannot_remove_host: "The host cannot be removed.",
     not_enough_players: "At least 2 players are needed.", cannot_takeover: "This seat cannot be taken over.",
     error: "Error: {e}", removed: "You were removed from the room.",
+    why: "Why?", why_title: "Why did {who} play like that?", why_all: "all",
+    why_hint: "Every option the bot considered, best first. ▶ = its choice. The parts: final = estimated final score · sanct. = sanctuary now · future = later sanctuaries · market = low number picks first · opening = opening book.",
+    j_play: "plays", j_sanctuary: "keeps sanctuary", j_market: "takes from market",
+    pt_final_estimate: "final", pt_sanctuary: "sanct.", pt_future_sanctuaries: "future", pt_market: "market", pt_opening: "opening",
+    seed_line: "Seed of this game: {seed}",
+    t_why_usage: "Usage: why N [ROUND]  – e.g. why 3 or why 3 7", t_why_after: "The bots explain their moves after the game.",
+    t_why_none: "This player has no explanations (only heuristic bots keep a journal).",
     rules_title: "How to play", to_table: "Switch to table view", to_terminal: "Switch to terminal view",
     // terminal
-    t_welcome: "Welcome! A card game for 2–6 players – with friends or bots.",
     t_hint: "Type help for all commands, table to switch to the table view.",
     t_ask_name: "What's your name?",
     t_menu: "1) Create a new room\r\n  2) Join a room",
@@ -57,8 +63,8 @@ const TEXTS = {
     t_revealed: "Revealed:", t_draws: "draws a sanctuary", t_keeps: "{who} keeps sanctuary {card}", t_takes: "{who} takes {card} from the market",
     t_unknown: "Unknown command. Type help.",
     t_range: "Please enter a number from 1 to {n}.",
-    t_over_cmds_host: "Type lobby for a new game with the same players, or leave.",
-    t_over_cmds_guest: "Wait for the host to open the lobby, or type leave.",
+    t_over_cmds_host: "Type why N to see why bot N played like that, lobby for a new game with the same players, or leave.",
+    t_over_cmds_guest: "Type why N to see why bot N played like that. Wait for the host to open the lobby, or type leave.",
     t_help: [
       "Commands (anytime):",
       "  help        this help",
@@ -71,16 +77,16 @@ const TEXTS = {
       "In the lobby (host):  bot TYPE · kick N · start   (e.g. bot greedy)",
       "During the game:      type the number of your choice and press Enter",
       "                      takeover N  (host: a bot plays for player N)",
-      "After the game:       lobby (host)",
+      "After the game:       why N [ROUND]  (why bot N played like that) · lobby (host)",
     ].join("\r\n"),
   },
   de: {
-    title: "Regions & Sanctuaries",
+    title: "Faraway",
     stone: "Stein", chimera: "Chimäre", thistle: "Distel", clue: "Hinweis", night: "Nacht",
     red: "rot", green: "grün", blue: "blau", yellow: "gelb",
     needs: "braucht", per: "pro", points_word: "Punkte", color_set: "Farbsatz",
     set_long: "Satz aus allen 4 Farben",
-    your_name: "Dein Name", create: "Raum erstellen", join: "Beitreten", join_title: "Raum {code} beitreten",
+    your_name: "Dein Name", create: "Raum erstellen", join: "Raum beitreten", join_go: "Beitreten", code_label: "Raumcode", join_title: "Raum {code} beitreten",
     room: "Raum", share: "Teile diesen Link, um Freunde einzuladen:", copy: "Link kopieren", copied: "Link kopiert",
     players: "Spieler", add_bot: "Bot hinzufügen", remove: "Entfernen", start: "Spiel starten",
     host: "Host", bot: "Bot", you: "du", offline: "offline",
@@ -106,8 +112,14 @@ const TEXTS = {
     invalid_choice: "Das ist keine gültige Wahl.", cannot_remove_host: "Der Host kann nicht entfernt werden.",
     not_enough_players: "Es werden mindestens 2 Spieler gebraucht.", cannot_takeover: "Dieser Platz kann nicht übernommen werden.",
     error: "Fehler: {e}", removed: "Du wurdest aus dem Raum entfernt.",
+    why: "Warum?", why_title: "Warum hat {who} so gespielt?", why_all: "alle",
+    why_hint: "Alle Möglichkeiten, die der Bot abgewogen hat, die beste zuerst. ▶ = seine Wahl. Die Teile: Ende = geschätzter Endstand · Heil. = Heiligtum jetzt · später = spätere Heiligtümer · Markt = niedrige Zahl wählt zuerst · Eröff. = Eröffnungsbuch.",
+    j_play: "spielt", j_sanctuary: "behält Heiligtum", j_market: "nimmt aus dem Markt",
+    pt_final_estimate: "Ende", pt_sanctuary: "Heil.", pt_future_sanctuaries: "später", pt_market: "Markt", pt_opening: "Eröff.",
+    seed_line: "Seed dieser Partie: {seed}",
+    t_why_usage: "Aufruf: why N [RUNDE]  – z. B. why 3 oder why 3 7", t_why_after: "Die Bots erklären ihre Züge nach der Partie.",
+    t_why_none: "Für diesen Spieler gibt es keine Erklärungen (nur Heuristik-Bots führen ein Journal).",
     rules_title: "Spielregeln", to_table: "Zur Tischansicht wechseln", to_terminal: "Zur Terminalansicht wechseln",
-    t_welcome: "Willkommen! Ein Kartenspiel für 2–6 Personen – mit Freunden oder Bots.",
     t_hint: "Tippe help für alle Befehle, table für die Tischansicht.",
     t_ask_name: "Wie heißt du?",
     t_menu: "1) Neuen Raum erstellen\r\n  2) Einem Raum beitreten",
@@ -125,8 +137,8 @@ const TEXTS = {
     t_revealed: "Aufgedeckt:", t_draws: "zieht Heiligtum", t_keeps: "{who} behält Heiligtum {card}", t_takes: "{who} nimmt {card} aus dem Markt",
     t_unknown: "Unbekannter Befehl. Tippe help.",
     t_range: "Bitte eine Zahl von 1 bis {n} eingeben.",
-    t_over_cmds_host: "Tippe lobby für eine neue Partie mit denselben Leuten, oder leave.",
-    t_over_cmds_guest: "Warte, bis der Host die Lobby öffnet, oder tippe leave.",
+    t_over_cmds_host: "Tippe why N, um zu sehen, warum Bot N so gespielt hat, lobby für eine neue Partie mit denselben Leuten, oder leave.",
+    t_over_cmds_guest: "Tippe why N, um zu sehen, warum Bot N so gespielt hat. Warte, bis der Host die Lobby öffnet, oder tippe leave.",
     t_help: [
       "Befehle (jederzeit):",
       "  help        diese Hilfe",
@@ -139,7 +151,7 @@ const TEXTS = {
       "In der Lobby (Host):  bot TYP · kick N · start   (z. B. bot greedy)",
       "Während des Spiels:   Zahl deiner Wahl eintippen und Enter drücken",
       "                      takeover N  (Host: ein Bot spielt für Spieler N)",
-      "Nach dem Spiel:       lobby (Host)",
+      "Nach dem Spiel:       why N [RUNDE]  (warum Bot N so gespielt hat) · lobby (Host)",
     ].join("\r\n"),
   },
 };
@@ -184,4 +196,12 @@ function t(key, values = {}) {
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// "final 39.0 + sanct. 3.0 + …" – the parts of a bot's evaluation (journal), zero parts left out.
+function partsText(parts) {
+  return Object.entries(parts)
+    .filter(([name, value]) => value || name === "final_estimate")
+    .map(([name, value]) => `${t("pt_" + name) === "pt_" + name ? name : t("pt_" + name)} ${value.toFixed(1)}`)
+    .join(" + ");
 }

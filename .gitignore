@@ -3,3 +3,6 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 ~$*.xlsx
+
+# temporary files Excel leaves behind when saving fails
+[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]

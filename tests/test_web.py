@@ -27,7 +27,7 @@ def receive_until(ws, predicate, limit=500):
 
 def test_index_page():
     client = TestClient(app)
-    assert "Regions" in client.get("/").text
+    assert "Faraway" in client.get("/").text
     assert client.get("/r/ABCDE").status_code == 200
     assert client.get("/static/main.js").status_code == 200
 
@@ -155,3 +155,27 @@ def test_a_crashing_bot_does_not_break_the_game():
                 break
             ws.send_json({"action": "choose", "card": view["decision"]["options"][0]["id"]})
         assert len(view["seats"][1]["played"]) == 8  # the crashing bot still played (randomly)
+
+
+def test_bots_explain_their_moves_after_the_game():
+    client = TestClient(app)
+    created = client.post("/api/rooms", json={"name": "Alice"}).json()
+    code, token = created["code"], created["token"]
+
+    with client.websocket_connect(f"/ws/{code}?token={token}") as ws:
+        receive_until(ws, lambda v: v["phase"] == "lobby")
+        ws.send_json({"action": "remove_seat", "seat": 1})
+        ws.send_json({"action": "add_bot", "kind": "heuristic"})
+        receive_until(ws, lambda v: len(v["seats"]) == 2 and v["seats"][1]["kind"] == "heuristic")
+        ws.send_json({"action": "start"})
+        while True:
+            view = receive_until(ws, lambda v: v.get("decision") or v["phase"] == "over")
+            if view["phase"] == "over":
+                break
+            assert "journal" not in view["seats"][1]  # secret during the game
+            ws.send_json({"action": "choose", "card": view["decision"]["options"][0]["id"]})
+
+        bot = view["seats"][1]
+        assert isinstance(view["seed"], int)
+        assert [e["round"] for e in bot["journal"] if e["kind"] == "play"] == list(range(1, 9))
+        assert "id" in bot["journal"][0]["options"][0]["card"]  # full card data for drawing
