@@ -72,8 +72,8 @@ def expected_count(target: str, visible: Sequence[Card], rounds_left: int, outlo
 
         what it sees now  +  what will probably still come
 
-    Example (default outlook): 2 nights visible, 3 rounds left, 0.294 nights
-    per region  ->  2 + 3 × 0.294 = 2.88
+    Example (default outlook): 2 nights visible, 3 rounds left, 0.309 nights
+    per region  ->  2 + 3 × 0.309 = 2.93
     """
     return count(target, visible) + future_count(target, rounds_left, outlook)
 

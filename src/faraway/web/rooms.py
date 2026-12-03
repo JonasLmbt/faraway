@@ -29,6 +29,7 @@ from typing import Any
 
 import random
 
+from faraway.bots.heuristic import HeuristicBot
 from faraway.bots.registry import BOTS, ready_bots
 from faraway.cards import Card, ColorSet, Flat, Icons, Per, Region, Sanctuary, all_regions, all_sanctuaries
 from faraway.game import (
@@ -46,6 +47,7 @@ from faraway.game import (
     new_game,
     observe,
     play_cards,
+    reveal_market,
     take_from_market,
     turn_order,
 )
@@ -267,6 +269,25 @@ class Room:
         finally:
             self.pending.pop(i, None)
 
+    # ---------------------------------------------------------------- hints
+
+    async def hint(self, token: str) -> dict[str, Any]:
+        """What would the heuristic bot do in this player's place – and why?
+
+        Only for the decision the player is facing right now, and only with
+        what the player may see (observe()), so it never reveals secrets.
+        The bot thinks in a worker thread, so the room keeps running.
+        """
+        index = self.seat_of(token)
+        pending = self.pending.get(index) if index is not None else None
+        if pending is None or pending.future.done():
+            raise RoomError("nothing_to_choose")
+        obs = observe(self.state, index)
+        options = list(pending.options)
+        advisor = HeuristicBot("advisor")
+        entry = await asyncio.to_thread(advisor.explain_decision, obs, pending.kind, options)
+        return {"type": "hint", **entry_json(entry)}
+
     # ---------------------------------------------------------------- game loop
 
     def _event(self, kind: str, **data) -> None:
@@ -332,6 +353,9 @@ class Room:
     async def _market_turn(self, state: GameState, i: int) -> None:
         if state.round >= ROUNDS:
             return
+        if not state.market_revealed:
+            reveal_market(state)  # the first market turn of the round turns it face up
+            await self.broadcast()
         card = await self._decide(i, "market", list(state.market))
         take_from_market(state, i, card)
         self._event("market", seat=i, card=card_json(card))
@@ -407,14 +431,23 @@ class Room:
                 self.clients.pop(ws, None)
 
 
+def entry_json(entry: dict) -> dict:
+    """One journal entry (see bots/heuristic/bot.py) with full card data for the browser."""
+    cards = all_sanctuaries() if entry["kind"] == "sanctuary" else all_regions()
+
+    def effect_json(effect: dict) -> dict:
+        source = all_regions() if effect["region"] else all_sanctuaries()
+        return {"card": card_json(source[effect["card"]]), "points": effect["points"]}
+
+    options = [{**option, "card": card_json(cards[option["card"]]),
+                "effects": [effect_json(e) for e in option.get("effects", [])]}
+               for option in entry["options"]]
+    return {**entry, "options": options}
+
+
 def journal_json(journal: list[dict]) -> list[dict]:
-    """A bot journal (see bots/heuristic/bot.py) with full card data for the browser."""
-    out = []
-    for entry in journal:
-        cards = all_sanctuaries() if entry["kind"] == "sanctuary" else all_regions()
-        options = [{**option, "card": card_json(cards[option["card"]])} for option in entry["options"]]
-        out.append({**entry, "options": options})
-    return out
+    """A whole bot journal for the browser."""
+    return [entry_json(entry) for entry in journal]
 
 
 def make_room_bot(kind: str):

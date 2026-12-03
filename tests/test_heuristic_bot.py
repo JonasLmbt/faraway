@@ -374,3 +374,30 @@ def test_explain_tool_prints_the_decisions(capsys):
     assert "seed 3" in out
     assert "Round 2 · play" in out
     assert "Round 3" not in out
+
+
+def test_estimate_cards_add_up_to_the_final_estimate():
+    from faraway.bots.heuristic.estimate import estimate_cards
+
+    state = new_game(3, seed=11)
+    play_game(state, [HeuristicBot(), HeuristicBot(), HeuristicBot()])
+    p = state.players[0]
+    per_card = estimate_cards(p.played, p.sanctuaries, rounds_left=0)
+    assert len(per_card) == len(p.played) + len(p.sanctuaries)
+    assert sum(points for _, points in per_card) == pytest.approx(score_player(p.played, p.sanctuaries).total)
+
+
+def test_effects_show_which_cards_gain(region):
+    """A night card helps the '2 per night' card already in the row."""
+    per_night = region(1, scoring="per:night:2")
+    night = region(2, "blue", night=1)
+    obs = observation(hand=[night], played=[per_night], round=2)
+    effects = dict((card.id, points) for card, points in HeuristicBot().effects(obs, "play", night))
+    assert effects[1] == pytest.approx(2.0)  # +1 night for the per-night card
+    assert 2 not in effects  # the night card itself scores nothing
+
+
+def test_journal_lists_effects():
+    bots = [HeuristicBot(explain=True), RandomBot(seed=2), RandomBot(seed=3)]
+    play_game(new_game(3, seed=8), bots)
+    assert any(option["effects"] for entry in bots[0].journal for option in entry["options"])

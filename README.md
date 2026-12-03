@@ -81,9 +81,11 @@ python -m faraway.explain --seed 4711 --player 3            # every decision of 
 python -m faraway.explain --seed 4711 --player 3 --round 7  # only round 7
 ```
 
-prints every option the bot considered with its value and the parts it is
-made of. On the website the same appears after a game: `why N` in the terminal,
-or the **Why?** button next to a bot at the table.
+prints every option the bot considered with its value, the parts it is made
+of, and which cards of the row gain how many points from it
+(`points: itself +2.0 · 42 +4.6` – the card is worth little on its own, but
+makes card 42 much better). On the website the same appears after a game:
+`why N` in the terminal, or the **Why?** button next to a bot at the table.
 
 ## Getting started
 

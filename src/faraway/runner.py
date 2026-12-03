@@ -42,6 +42,7 @@ from faraway.game import (
     needs_sanctuary,
     observe,
     play_cards,
+    reveal_market,
     take_from_market,
     turn_order,
 )
@@ -118,6 +119,7 @@ def _market_turn(state: GameState, players: Sequence[Bot], i: int, listener: Lis
     """Player i takes a card from the market (not in the last round)."""
     if state.round >= ROUNDS:
         return
+    reveal_market(state)  # the first market turn of the round turns it face up
     market = list(state.market)
     card = market[0] if len(market) == 1 else players[i].choose_from_market(observe(state, i), market)
     take_from_market(state, i, card)

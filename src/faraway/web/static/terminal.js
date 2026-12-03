@@ -47,16 +47,27 @@ const TerminalView = (() => {
     return `${s.points} ${t("per")} ${t("color_set")}`;
   }
 
+  // On a phone the terminal has only ~55 columns: no column padding there,
+  // otherwise every card line would wrap into a mess.
+  const narrow = () => Boolean(term) && term.cols < 72;
+
   function tag(card) {
-    const num = card.kind === "sanctuary" ? `S${card.id}`.padEnd(3) : String(card.id).padStart(3);
+    const num = card.kind === "sanctuary" ? `S${card.id}` : String(card.id);
     const color = card.color ? t(card.color) : "—";
-    const text = `[${num} ${pad(color, 6)}]`;
+    const text = narrow() ? `[${num} ${color}]` : `[${num.padStart(card.kind === "sanctuary" ? 0 : 3).padEnd(3)} ${pad(color, 6)}]`;
     return card.color ? COLOR[card.color] + text + A.reset : text;
   }
 
   function cardLine(card) {
     const req = card.requirement && Object.keys(card.requirement).length ? `${t("needs")} ${icons(card.requirement)}` : "";
+    if (narrow()) return [tag(card), icons(card.icons), req, scoring(card.scoring)].filter(Boolean).join(" · ");
     return `${tag(card)}  ${pad(icons(card.icons), 20)}  ${pad(req, 28)}  ${scoring(card.scoring)}`.trimEnd();
+  }
+
+  // "══════ Round 3/8 ═════…" – as wide as the terminal allows
+  function rule(text) {
+    const width = term ? Math.min(60, term.cols - 2) : 60;
+    return bold(`══════ ${text} ${"═".repeat(Math.max(2, width - text.length - 8))}`);
   }
 
   const row = (cards) => (cards && cards.length ? cards.map(tag).join(" ") : "—");
@@ -71,7 +82,7 @@ const TerminalView = (() => {
       bold("  ║     FARAWAY      ║"),
       bold("  ╚══════════════════╝"),
       "",
-      "  " + dim(t("t_hint")),
+      dim(wrap("  " + t("t_hint"))),
       "",
     );
   }
@@ -106,12 +117,12 @@ const TerminalView = (() => {
 
   function showBoard(v) {
     const me = v.seats[v.you];
-    const out = ["", bold(`══════ ${t("round")} ${v.round}/${v.rounds} ${"═".repeat(40)}`)];
+    const out = ["", rule(`${t("round")} ${v.round}/${v.rounds}`)];
     out.push(`${pad(t("market") + ":", 9)}${v.market ? row(v.market) : dim(t("market_hidden"))}`);
     v.seats.forEach((s, i) => {
       if (i === v.you) return;
       const sanct = s.sanctuaries.length ? `   ${t("sanct_deck")}: ${row(s.sanctuaries)}` : "";
-      out.push(`${pad(s.name, 9)}${row(s.played)}${sanct}  ${dim("(" + s.score + ")")}`);
+      out.push(`${pad(s.name, 9)}${narrow() ? " " : ""}${row(s.played)}${sanct}  ${dim("(" + s.score + ")")}`);
     });
     out.push("", bold(t("your_row") + ":"));
     me.played.forEach((c, i) => out.push(`  ${i + 1}. ${cardLine(c)}`));
@@ -159,14 +170,14 @@ const TerminalView = (() => {
   }
 
   function showFinal(v) {
-    const out = ["", bold(`══════ ${t("final")} ${"═".repeat(40)}`)];
+    const out = ["", rule(t("final"))];
     v.seats.forEach((s) => {
       out.push("", bold(`${s.name}: ${s.score} ${t("points_word")}`));
       s.played.forEach((c, i) => out.push(`  ${String(s.region_points[i]).padStart(3)}  ${cardLine(c)}`));
       s.sanctuaries.forEach((c, i) => out.push(`  ${String(s.sanctuary_points[i]).padStart(3)}  ${cardLine(c)}`));
     });
     const ranking = v.seats.map((s) => s).sort((a, b) => b.score - a.score);
-    out.push("", bold(`══════ ${t("e_over")} ${"═".repeat(40)}`));
+    out.push("", rule(t("e_over")));
     ranking.forEach((s, i) => out.push(`  ${i + 1}. ${pad(s.name, 10)} ${String(s.score).padStart(3)}`));
     if (v.seed !== undefined) out.push("", dim(t("seed_line", { seed: v.seed })));
     out.push("", dim(v.is_host ? t("t_over_cmds_host") : t("t_over_cmds_guest")));
@@ -185,13 +196,39 @@ const TerminalView = (() => {
     for (const entry of seat.journal) {
       if (round !== null && entry.round !== round) continue;
       out.push("", bold(`${t("round")} ${entry.round} · ${t("j_" + entry.kind)}`));
-      for (const o of entry.options) {
-        const chosen = o.card.id === entry.chosen;
-        const mark = chosen ? A.bold + "▶" : " ";
-        out.push(`  ${mark} ${o.total.toFixed(1).padStart(6)}  ${tag(o.card)}  ${dim("= " + partsText(o.parts))}${A.reset}`);
-      }
+      out.push(...entryLines(entry));
     }
     print(...out);
+  }
+
+  // The options of one decision, best first: value, parts, points per card.
+  function entryLines(entry) {
+    const label = (card) => tag(card);
+    const out = ["  " + verdict(entry, label)];
+    for (const o of entry.options) {
+      const chosen = o.card.id === entry.chosen;
+      const mark = chosen ? A.bold + "▶" + A.reset : " ";
+      out.push(`  ${mark} ${tag(o.card)} ${bold(num(o.total).padStart(6))}`);
+      for (const line of optionLines(entry.kind, o, label)) out.push(`        ${line}`);
+    }
+    return out;
+  }
+
+  // What would the heuristic bot do in my place? (hidden command: hint or tipp)
+  function requestHint() {
+    if (!Game.view || !Game.view.decision) return print(t("hint_none"));
+    print(dim(t("hint_wait")));
+    Game.hint();
+  }
+
+  function showHint(entry) {
+    const d = Game.view && Game.view.decision;
+    if (!d || d.kind !== entry.kind) return;
+    const lines = ["", bold(t("hint_title")), ...entryLines(entry)];
+    const best = options.findIndex((c) => c.id === entry.chosen);
+    if (best >= 0) lines.push("", dim(`→ ${best + 1}`));
+    print(...lines);
+    drawPrompt();
   }
 
   // ------------------------------------------------------------ react to new views
@@ -320,6 +357,7 @@ const TerminalView = (() => {
     if (c === "takeover") return Game.send({ action: "takeover", seat: Number(args[0]) - 1 });
     if (c === "lobby") return Game.send({ action: "lobby" });
     if (c === "why" || c === "warum") return showWhy(v, args);
+    if (c === "hint" || c === "tipp") return requestHint();
     print(t("t_unknown"));
   }
 
@@ -355,6 +393,7 @@ const TerminalView = (() => {
 
       Game.on((type, data) => {
         if (type === "view") onView(data);
+        else if (type === "hint" && App.mode === "terminal") showHint(data);
         else if (type === "error") print(A.red + t("error", { e: t(data) }) + A.reset);
         else if (type === "fatal") { print(A.red + t(data) + A.reset); Game.leave(); }
         else if (type === "home") showHome();

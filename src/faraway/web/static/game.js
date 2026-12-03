@@ -6,6 +6,7 @@
 //   fn("fatal", code)         the room can't be used (e.g. "room_not_found")
 //   fn("status", text)        connection state
 //   fn("home")                we are not in a room (start screen)
+//   fn("hint", entry)         the heuristic bot's advice for my current decision
 
 const Game = {
   code: (location.pathname.match(/^\/r\/([A-Za-z]+)/) || [])[1]?.toUpperCase() || null,
@@ -52,7 +53,9 @@ const Game = {
     ws.onopen = () => { this.retry = 0; this.emit("status", t("connected")); this.flush(); };
     ws.onmessage = (msg) => {
       const data = JSON.parse(msg.data);
-      if (data.type === "view") {
+      if (data.type === "hint") {
+        this.emit("hint", data);
+      } else if (data.type === "view") {
         this.view = data;
         this.emit("view", data);
       } else if (data.type === "error") {
@@ -81,6 +84,11 @@ const Game = {
   flush() {
     const queued = this.outbox.splice(0);
     for (const message of queued) this.send(message);
+  },
+
+  // Ask the heuristic bot what it would do in my place (answer: the "hint" event).
+  hint() {
+    if (this.view && this.view.decision) this.send({ action: "hint" });
   },
 
   leave() {

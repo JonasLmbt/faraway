@@ -10,9 +10,14 @@ Run it from the project folder:
 For every decision you see all options, best first, with the parts of their
 value (see bots/heuristic/bot.py):
 
-    Round 7 · play
-      > 38   41.3 = final 39.0 + sanct 3.0 + future 0.0 + market -1.1
-        12   40.8 = final 40.8 + sanct 0.0 + future 0.0 + market -0.4
+    Round 5 · play
+      >    5   44.0 = final 38.5 + future 5.7 + market -0.1
+               points: 42 +4.6 · itself +2.0
+          27   41.5 = final 37.4 + future 4.9 + market -0.8
+               points: itself +3.0 · 20 +2.0 · 42 +1.1
+
+"points" says which cards of the row gain how much: card 5 is worth only 2
+points itself, but it makes card 42 (already in the row) 4.6 points better.
 
 Only heuristic bots keep a journal; other bots just play.
 
@@ -59,7 +64,20 @@ def format_option(kind: str, option: dict, chosen: bool, details: bool = True) -
     line = f"  {mark} {label:>4} {option['total']:>6.1f} = {parts}"
     if details:
         line += f"\n           {fmt_card(card_of(kind, option['card']))}"
+    if option.get("effects"):
+        line += f"\n           points: {format_effects(kind, option)}"
     return line
+
+
+def format_effects(kind: str, option: dict) -> str:
+    """Which of my cards gain how much: 'itself +8.0 · 20 +3.0 · S12 +1.0'."""
+    own_kind_is_region = kind != "sanctuary"
+    texts = []
+    for effect in option.get("effects", []):
+        itself = effect["card"] == option["card"] and effect["region"] == own_kind_is_region
+        label = "itself" if itself else (str(effect["card"]) if effect["region"] else f"S{effect['card']}")
+        texts.append(f"{label} {effect['points']:+.1f}")
+    return " · ".join(texts)
 
 
 def format_journal(journal: list[dict], round: int | None = None, details: bool = True) -> str:

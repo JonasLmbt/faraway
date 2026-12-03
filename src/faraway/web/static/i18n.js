@@ -17,7 +17,7 @@ const TEXTS = {
     host: "host", bot: "bot", you: "you", offline: "offline",
     wait_host: "Waiting for the host to start the game…", need_two: "At least 2 players are needed.",
     round: "Round", deck: "Deck", sanct_deck: "Sanctuaries", market: "Market",
-    market_hidden: "Hidden until everyone has played their card.",
+    market_hidden: "Hidden until everyone has played and chosen their sanctuary.",
     your_row: "Your row", your_sanct: "Your sanctuaries", your_hand: "Your hand",
     log: "Log", score_now: "score now",
     p_play: "Choose a card from your hand to play.",
@@ -38,9 +38,23 @@ const TEXTS = {
     not_enough_players: "At least 2 players are needed.", cannot_takeover: "This seat cannot be taken over.",
     error: "Error: {e}", removed: "You were removed from the room.",
     why: "Why?", why_title: "Why did {who} play like that?", why_all: "all",
-    why_hint: "Every option the bot considered, best first. ▶ = its choice. The parts: final = estimated final score · sanct. = sanctuary now · future = later sanctuaries · market = low number picks first · opening = opening book.",
+    hint_title: "What would the heuristic bot do in your place?",
+    hint_text: "▶ = its choice. Click a card to take it.",
+    hint_none: "There is nothing to decide right now.", hint_wait: "The bot is thinking…",
+
+    why_hint: "For every decision: all options the bot weighed, the best on top (▶ = its choice). The big number is the value it compares – estimated points at the end of the game plus a few rules of thumb.",
+    x_row: "Your row at the end: ≈ {v} points ({gain} through this choice)",
+    x_row_market: "Played next round, your row at the end: ≈ {v} points ({gain} through this card)",
+    x_row_sanct: "Your row at the end: ≈ {v} points ({gain} through this sanctuary)",
+    x_by: "from", x_itself: "the card itself", x_your: "your",
+    x_sanctuary: "Sanctuary right now: {v}", x_future_sanctuaries: "Room for later sanctuaries: {v}",
+    x_market: "Market order (high number = picks later): {v}", x_opening: "Opening book: {v}",
+    x_verdict: "Chosen: {card} – {margin} ahead of {other}, mainly because {reason} ({v}).",
+    x_only: "Chosen: {card} (the only option).",
+    r_final_estimate: "the row is worth more at the end", r_sanctuary: "it gives a sanctuary now",
+    r_future_sanctuaries: "it leaves more room for later sanctuaries", r_market: "its lower number picks earlier from the market",
+    r_opening: "the opening book prefers it",
     j_play: "plays", j_sanctuary: "keeps sanctuary", j_market: "takes from market",
-    pt_final_estimate: "final", pt_sanctuary: "sanct.", pt_future_sanctuaries: "future", pt_market: "market", pt_opening: "opening",
     seed_line: "Seed of this game: {seed}",
     t_why_usage: "Usage: why N [ROUND]  – e.g. why 3 or why 3 7", t_why_after: "The bots explain their moves after the game.",
     t_why_none: "This player has no explanations (only heuristic bots keep a journal).",
@@ -92,7 +106,7 @@ const TEXTS = {
     host: "Host", bot: "Bot", you: "du", offline: "offline",
     wait_host: "Warte, bis der Host das Spiel startet…", need_two: "Es werden mindestens 2 Spieler gebraucht.",
     round: "Runde", deck: "Stapel", sanct_deck: "Heiligtümer", market: "Markt",
-    market_hidden: "Verdeckt, bis alle ihre Karte ausgespielt haben.",
+    market_hidden: "Verdeckt, bis alle ausgespielt und ihr Heiligtum gewählt haben.",
     your_row: "Deine Reihe", your_sanct: "Deine Heiligtümer", your_hand: "Deine Hand",
     log: "Verlauf", score_now: "Punkte jetzt",
     p_play: "Wähle eine Karte aus deiner Hand zum Ausspielen.",
@@ -113,9 +127,23 @@ const TEXTS = {
     not_enough_players: "Es werden mindestens 2 Spieler gebraucht.", cannot_takeover: "Dieser Platz kann nicht übernommen werden.",
     error: "Fehler: {e}", removed: "Du wurdest aus dem Raum entfernt.",
     why: "Warum?", why_title: "Warum hat {who} so gespielt?", why_all: "alle",
-    why_hint: "Alle Möglichkeiten, die der Bot abgewogen hat, die beste zuerst. ▶ = seine Wahl. Die Teile: Ende = geschätzter Endstand · Heil. = Heiligtum jetzt · später = spätere Heiligtümer · Markt = niedrige Zahl wählt zuerst · Eröff. = Eröffnungsbuch.",
+    hint_title: "Was würde der Heuristik-Bot an deiner Stelle tun?",
+    hint_text: "▶ = seine Wahl. Klick auf eine Karte, um sie zu nehmen.",
+    hint_none: "Gerade gibt es nichts zu entscheiden.", hint_wait: "Der Bot denkt nach…",
+
+    why_hint: "Für jede Entscheidung: alle Möglichkeiten, die der Bot abgewogen hat, die beste oben (▶ = seine Wahl). Die große Zahl ist der Wert, den er vergleicht – geschätzte Punkte am Spielende plus ein paar Faustregeln.",
+    x_row: "Deine Reihe am Ende: ≈ {v} Punkte ({gain} durch diese Wahl)",
+    x_row_market: "Nächste Runde gespielt, deine Reihe am Ende: ≈ {v} Punkte ({gain} durch diese Karte)",
+    x_row_sanct: "Deine Reihe am Ende: ≈ {v} Punkte ({gain} durch dieses Heiligtum)",
+    x_by: "davon", x_itself: "die Karte selbst", x_your: "deine",
+    x_sanctuary: "Heiligtum sofort: {v}", x_future_sanctuaries: "Platz für spätere Heiligtümer: {v}",
+    x_market: "Marktreihenfolge (hohe Zahl = wählt später): {v}", x_opening: "Eröffnungsbuch: {v}",
+    x_verdict: "Gewählt: {card} – {margin} vor {other}, vor allem weil {reason} ({v}).",
+    x_only: "Gewählt: {card} (die einzige Möglichkeit).",
+    r_final_estimate: "die Reihe am Ende mehr wert ist", r_sanctuary: "es sofort ein Heiligtum gibt",
+    r_future_sanctuaries: "mehr Platz für spätere Heiligtümer bleibt", r_market: "die niedrigere Zahl früher im Markt wählt",
+    r_opening: "das Eröffnungsbuch sie bevorzugt",
     j_play: "spielt", j_sanctuary: "behält Heiligtum", j_market: "nimmt aus dem Markt",
-    pt_final_estimate: "Ende", pt_sanctuary: "Heil.", pt_future_sanctuaries: "später", pt_market: "Markt", pt_opening: "Eröff.",
     seed_line: "Seed dieser Partie: {seed}",
     t_why_usage: "Aufruf: why N [RUNDE]  – z. B. why 3 oder why 3 7", t_why_after: "Die Bots erklären ihre Züge nach der Partie.",
     t_why_none: "Für diesen Spieler gibt es keine Erklärungen (nur Heuristik-Bots führen ein Journal).",
@@ -160,24 +188,24 @@ const TEXTS = {
 const RULES = {
   en: [
     ["Goal", "Over 8 rounds everyone builds a row of 8 region cards. At the end the rows are scored – most points wins."],
-    ["Setup", "Everyone gets 3 region cards. In the middle lies a market of (players + 1) cards. It stays hidden until everyone has played their card for the round."],
+    ["Setup", "Everyone gets 3 region cards. In the middle lies a market of (players + 1) cards. It stays hidden until everyone has played their card and chosen their sanctuary."],
     ["1. Play", "Everyone secretly chooses one card from their hand. All cards are revealed at the same time and added to the right end of each row."],
     ["2. Sanctuaries", "From round 2 on: if you played a higher number than in the previous round, you draw 1 sanctuary plus 1 for every clue (magnifier) in your cards and sanctuaries. Keep one, the rest go under the deck. Everyone does this at the same time."],
     ["3. Market", "Except in round 8: the player with the lowest card just played takes a card from the market first, then the next lowest, and so on. Low numbers are weaker cards, but you choose first."],
     ["Scoring", "After round 8 the rows are revealed from RIGHT to LEFT – the card of round 8 first. Each card only sees itself, the cards to its right (played later) and all sanctuaries. Cards to its left are still face down."],
     ["Requirements", "Many cards show a light box with wonder icons below the number: they only score if the cards they see show at least these wonders (stone, chimera, thistle). Otherwise they score 0."],
-    ["Points", "The sky at the top shows whether a card is a night card (dark) or a day card (light). A number = fixed points. “3 × moon” = 3 points per night card the card sees. Colored squares = points per card of that color (the thick stripe at the bottom). Four colors = points per complete set of all four colors. Sanctuaries are scored last and see everything."],
+    ["Points", "The sky below the color band shows whether a card is a night card (dark) or a day card (light). A number = fixed points. “3 × moon” = 3 points per night card the card sees. Colored squares = points per card of that color (the thick band at the top). Four colors = points per complete set of all four colors. Sanctuaries are scored last and see everything."],
     ["Tip", "Play cards with requirements early (left), and the cards that provide the wonders later (right) – then they are visible when it counts."],
   ],
   de: [
     ["Ziel", "In 8 Runden baut jeder eine Reihe aus 8 Regionskarten. Am Ende werden die Reihen gewertet – die meisten Punkte gewinnen."],
-    ["Aufbau", "Jeder bekommt 3 Regionskarten. In der Mitte liegt ein Markt aus (Spielerzahl + 1) Karten. Er bleibt verdeckt, bis alle ihre Karte für die Runde gespielt haben."],
+    ["Aufbau", "Jeder bekommt 3 Regionskarten. In der Mitte liegt ein Markt aus (Spielerzahl + 1) Karten. Er bleibt verdeckt, bis alle ihre Karte gespielt und ihr Heiligtum gewählt haben."],
     ["1. Ausspielen", "Alle wählen geheim eine Karte aus ihrer Hand. Die Karten werden gleichzeitig aufgedeckt und rechts an die eigene Reihe gelegt."],
     ["2. Heiligtümer", "Ab Runde 2: Wer eine höhere Zahl als in der Vorrunde gelegt hat, zieht 1 Heiligtum plus 1 für jeden Hinweis (Lupe) in seinen Karten und Heiligtümern. Eines behält man, der Rest kommt unter den Stapel. Alle machen das gleichzeitig."],
     ["3. Markt", "Außer in Runde 8: Wer gerade die niedrigste Zahl gelegt hat, nimmt zuerst eine Karte aus dem Markt, dann die nächstniedrigere usw. Niedrige Zahlen sind schwächere Karten, dafür wählt man früher."],
     ["Wertung", "Nach Runde 8 werden die Reihen von RECHTS nach LINKS aufgedeckt – zuerst die Karte aus Runde 8. Jede Karte sieht nur sich selbst, die Karten rechts von ihr (später gelegt) und alle Heiligtümer. Karten links davon sind noch verdeckt."],
     ["Bedingungen", "Viele Karten zeigen unter der Zahl ein helles Feld mit Wunder-Symbolen: Sie punkten nur, wenn die Karten, die sie sehen, mindestens diese Wunder zeigen (Stein, Chimäre, Distel). Sonst gibt es 0 Punkte."],
-    ["Punkte", "Der Himmel oben zeigt, ob eine Karte eine Nachtkarte (dunkel) oder Tageskarte (hell) ist. Eine Zahl = feste Punkte. „3 × Mond“ = 3 Punkte pro Nachtkarte, die die Karte sieht. Farbige Quadrate = Punkte pro Karte dieser Farbe (der dicke Streifen unten). Vier Farben = Punkte pro vollständigem Satz aus allen vier Farben. Heiligtümer werden zuletzt gewertet und sehen alles."],
+    ["Punkte", "Der Himmel unter dem Farbband zeigt, ob eine Karte eine Nachtkarte (dunkel) oder Tageskarte (hell) ist. Eine Zahl = feste Punkte. „3 × Mond“ = 3 Punkte pro Nachtkarte, die die Karte sieht. Farbige Quadrate = Punkte pro Karte dieser Farbe (das dicke Band oben). Vier Farben = Punkte pro vollständigem Satz aus allen vier Farben. Heiligtümer werden zuletzt gewertet und sehen alles."],
     ["Tipp", "Karten mit Bedingungen früh (links) spielen und die Karten, die die Wunder liefern, später (rechts) – dann sind sie sichtbar, wenn es zählt."],
   ],
 };
@@ -198,10 +226,52 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-// "final 39.0 + sanct. 3.0 + …" – the parts of a bot's evaluation (journal), zero parts left out.
-function partsText(parts) {
-  return Object.entries(parts)
-    .filter(([name, value]) => value || name === "final_estimate")
-    .map(([name, value]) => `${t("pt_" + name) === "pt_" + name ? name : t("pt_" + name)} ${value.toFixed(1)}`)
-    .join(" + ");
+// ------------------------------------------------------------ explaining a bot decision
+// Shared by the table and the terminal. `label(card)` draws a card number
+// (a colored chip on the table, a tag in the terminal).
+
+/** 4.25 -> "4.3" (de: "4,3"); sign=true adds "+" to positive numbers. */
+function num(value, sign = false) {
+  let s = Math.abs(value).toFixed(1);
+  if (lang === "de") s = s.replace(".", ",");
+  return (value < 0 ? "−" : sign ? "+" : "") + s;
+}
+
+const PART_ORDER = ["sanctuary", "future_sanctuaries", "market", "opening"];
+
+/** One option in plain words: a list of lines (strings, may contain label() HTML). */
+function optionLines(kind, option, label) {
+  const lines = [];
+  const effects = option.effects || [];
+  const gain = effects.reduce((sum, e) => sum + e.points, 0);
+  const rowKey = kind === "market" ? "x_row_market" : kind === "sanctuary" ? "x_row_sanct" : "x_row";
+  lines.push(t(rowKey, { v: num(option.parts.final_estimate), gain: num(gain, true) }));
+  if (effects.length) {
+    const isItself = (e) => e.card.id === option.card.id && e.card.kind === option.card.kind;
+    const sorted = [...effects.filter(isItself), ...effects.filter((e) => !isItself(e))];
+    lines.push(`${t("x_by")}: ` + sorted.map((e) =>
+      `${isItself(e) ? t("x_itself") : `${t("x_your")} ${label(e.card)}`} ${num(e.points, true)}`).join(" · "));
+  }
+  for (const name of PART_ORDER) {
+    const value = option.parts[name];
+    if (value && Math.abs(value) >= 0.05) lines.push(t("x_" + name, { v: num(value, true) }));
+  }
+  return lines;
+}
+
+/** Why the chosen option beat the runner-up: the part with the biggest advantage. */
+function verdict(entry, label) {
+  const best = entry.options.find((o) => o.card.id === entry.chosen) || entry.options[0];
+  const other = entry.options.find((o) => o !== best);
+  if (!other) return t("x_only", { card: label(best.card) });
+  let reason = "final_estimate";
+  let lead = -Infinity;
+  for (const name of Object.keys(best.parts)) {
+    const diff = best.parts[name] - (other.parts[name] || 0);
+    if (diff > lead) { lead = diff; reason = name; }
+  }
+  return t("x_verdict", {
+    card: label(best.card), other: label(other.card), margin: num(best.total - other.total),
+    reason: t("r_" + reason), v: num(lead, true),
+  });
 }

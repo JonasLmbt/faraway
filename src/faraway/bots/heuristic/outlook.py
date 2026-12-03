@@ -25,10 +25,11 @@ chimera, thistle, clue, night) and the four colors.
 
 from __future__ import annotations
 
+import math
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
 
 from faraway.cards import ICON_NAMES, Card, Color, Per, Region, all_regions
 from faraway.game import Observation
@@ -64,14 +65,68 @@ class Outlook:
         return id(self)
 
 
+# ---------------------------------------------------------------- speed
+# The bot asks the same questions very often (thousands of times per game),
+# so a few answers are remembered. None of this changes a single result –
+# it only avoids computing the same thing twice.
+
+_VECTORS: dict[int, tuple[Card, tuple[int, ...]]] = {}
+
+
+def _vector(card: Card) -> tuple[int, ...]:
+    """How often each target (in TARGETS order) occurs on ONE card – remembered per card.
+
+    Example: a red card with 2 stones -> (2, 0, 0, 0, 0, 1, 0, 0, 0)
+    (keyed by the card object itself, so hand-made test cards work too)
+    """
+    entry = _VECTORS.get(id(card))
+    if entry is None or entry[0] is not card:
+        entry = (card, tuple(count(t, [card]) for t in TARGETS))
+        _VECTORS[id(card)] = entry
+    return entry[1]
+
+
 def _averages(cards: Sequence[Card]) -> tuple[dict[str, float], dict[str, int]]:
     """For every target: (average count per card, total count) over `cards`.
 
     Example: 3 cards with 1, 0 and 2 stones -> average 1.0, total 3
+    (Same result as counting with scoring.count() target by target, just
+    faster: one table lookup per card, then column sums.)
     """
-    totals = {t: count(t, cards) for t in TARGETS}
+    sums = [0] * len(TARGETS)
+    for card in cards:
+        for i, n in enumerate(_vector(card)):
+            sums[i] += n
+    totals = dict(zip(TARGETS, sums))
     n = max(1, len(cards))  # max(1, …) avoids dividing by zero for an empty list
     return {t: totals[t] / n for t in TARGETS}, totals
+
+
+_last_base: tuple = (None, None)
+
+
+def _base(obs: Observation):
+    """Everything about the unseen cards of one Observation – computed once per Observation.
+
+    A decision looks at every option with the SAME Observation, so the
+    averages over the unseen cards are the same for all of them. Only the
+    last Observation is remembered (checked with `is`, so a new one is
+    always computed fresh).
+
+    Returns (unseen regions, region averages, region totals,
+             sanctuary averages, sanctuary totals, number of unseen sanctuaries)
+    """
+    global _last_base
+    cached = _last_base  # read once: another thread (website hints) may replace it
+    if cached[0] is obs:
+        return cached[1]
+    unseen = obs.unseen_regions()
+    sanctuaries = obs.unseen_sanctuaries()
+    region_avg, region_left = _averages(unseen)
+    sanctuary_avg, sanctuary_left = _averages(sanctuaries)
+    result = (unseen, region_avg, region_left, sanctuary_avg, sanctuary_left, len(sanctuaries))
+    _last_base = (obs, result)
+    return result
 
 
 @cache
@@ -126,35 +181,95 @@ def expected_sanctuaries(obs: Observation, last_card: Region | None, rounds_left
     if rounds_left <= 0:
         return 0.0
 
-    hand = [c.id for c in obs.hand if last_card is None or c.id != last_card.id]
-    unseen = [c.id for c in obs.unseen_regions()]
+    hand = tuple(c.id for c in obs.hand if last_card is None or c.id != last_card.id)
+    unseen_regions, *_, sanctuaries_left = _base(obs)
+    unseen = tuple(c.id for c in unseen_regions)
     start = last_card.id if last_card is not None else None
+    return min(_simulate(start, hand, rounds_left, unseen), sanctuaries_left)
 
+
+@lru_cache(maxsize=512)
+def _simulate(start: int | None, hand: tuple[int, ...], rounds_left: int, unseen: tuple[int, ...]) -> float:
+    """The fast-forward games of expected_sanctuaries() – only card NUMBERS go in.
+
+    It only depends on its arguments, so the answer is remembered
+    (@lru_cache): the market and sanctuary decisions ask the same question
+    for every option, and now it is answered once.
+
+    Speed: this loop runs hundreds of thousands of times per game. Instead
+    of rng.sample() and rng.choice() it draws the random numbers itself,
+    following CPython's own algorithm (random.py, Python 3.14/3.15) step by
+    step – so it draws EXACTLY the same numbers, just without the library's
+    checks and extra function calls. The core of both is:
+
+        "a random number below m":  take m.bit_length() random bits,
+                                    try again until the number is < m
+
+    (If a future Python changed its algorithm, the estimates would simply
+    use other – still random – futures.)
+    """
     # A fixed seed per situation: the same situation always gives the same
     # estimate (important for reproducible games and tests).
     rng = random.Random(hash((start, tuple(sorted(hand)), rounds_left, len(unseen))))
+    getrandbits = rng.getrandbits
+    n = len(unseen)
+    picks = min(n, rounds_left)
+    # rng.sample() keeps a copy of the list ("pool") for small lists and a
+    # set of chosen positions for large ones – the same decision as CPython:
+    setsize = 21
+    if picks > 5:
+        setsize += 4 ** math.ceil(math.log(picks * 3, 4))
+    use_pool = n <= setsize
+    n_bits = n.bit_length()
 
     total = 0
     for _ in range(SIMULATIONS):
+        # The market picks of the coming rounds, in order (= rng.sample(unseen, picks)).
+        deck = []
+        if use_pool:
+            pool = list(unseen)
+            for i in range(picks):
+                m = n - i
+                bits = m.bit_length()
+                r = getrandbits(bits)
+                while r >= m:
+                    r = getrandbits(bits)
+                deck.append(pool[r])
+                pool[r] = pool[m - 1]  # move a card that wasn't picked into the gap
+        else:
+            chosen = set()
+            for _ in range(picks):
+                r = getrandbits(n_bits)
+                while r >= n or r in chosen:  # too big, or already picked: draw again
+                    r = getrandbits(n_bits)
+                chosen.add(r)
+                deck.append(unseen[r])
+
         my_hand = list(hand)
-        deck = rng.sample(unseen, min(len(unseen), rounds_left))  # market picks, in order
         previous = start
         for round_index in range(rounds_left):
             if deck:
                 my_hand.append(deck.pop())  # take a card from the market
             if not my_hand:
                 break
-            higher = [n for n in my_hand if previous is not None and n > previous]
-            if round_index == 0 and higher:
-                card = min(higher)  # the sure sanctuary next round
-            else:
-                card = rng.choice(my_hand)
+            card = None
+            if round_index == 0 and previous is not None:
+                higher = [c for c in my_hand if c > previous]
+                if higher:
+                    card = min(higher)  # the sure sanctuary next round
+            if card is None:
+                # a random card from my hand (= rng.choice(my_hand))
+                m = len(my_hand)
+                bits = m.bit_length()
+                r = getrandbits(bits)
+                while r >= m:
+                    r = getrandbits(bits)
+                card = my_hand[r]
             if previous is not None and card > previous:
                 total += 1
             my_hand.remove(card)
             previous = card
-
-    return min(total / SIMULATIONS, len(obs.unseen_sanctuaries()))
+    return total / SIMULATIONS
 
 
 def sanctuary_choices(obs: Observation, last_card: Region | None) -> int:
@@ -271,9 +386,7 @@ def make_outlook(obs: Observation, last_card: Region | None, rounds_left: int,
                    (Then one more sanctuary is certain.)
     collect        0 … 1: how much I chase what my cards pay for (collect_focus)
     """
-    unseen = obs.unseen_regions()
-    region_avg, region_left = _averages(unseen)
-    sanctuary_avg, sanctuary_left = _averages(obs.unseen_sanctuaries())
+    unseen, region_avg, region_left, sanctuary_avg, sanctuary_left, _ = _base(obs)
     expected = expected_sanctuaries(obs, last_card, rounds_left) + (1.0 if sanctuary_now else 0.0)
     choices = sanctuary_choices(obs, last_card)
     outlook = Outlook(region_avg, region_left, sanctuary_avg, sanctuary_left, expected, choices)

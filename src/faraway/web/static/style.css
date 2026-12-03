@@ -146,6 +146,11 @@ body.table .corner button { background: rgba(20, 10, 4, .55); border-color: rgba
 }
 .hand.active .card.clickable:hover, .hand .card.chosen { transform: translateY(-40px) rotate(0) scale(1.06); z-index: 2; }
 .hand:not(.active) .card:not(.chosen) { filter: brightness(.85); }
+/* while choosing a sanctuary: show the whole hand (smaller, so it fits below your row), straight and bright */
+.hand.peek { bottom: 10px; }
+.hand.peek .card { transform: none; margin: 0 4px; filter: none !important; }
+.sanct-choice .row-cards { gap: 14px; }
+.sanct-choice .card.clickable:hover { transform: translateY(-8px); }
 
 .prompt {
   position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 31; max-width: calc(100vw - 420px);
@@ -191,9 +196,13 @@ body.table .corner button { background: rgba(20, 10, 4, .55); border-color: rgba
 .card.size-m { --cw: 86px; }
 .card.size-l { --cw: 128px; }
 
+/* thick color band at the top */
+.card .band { height: 15%; flex: none; background: var(--c); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .18), inset 0 2px 0 rgba(255, 255, 255, .25); }
+.card.c-none .band { background: repeating-linear-gradient(45deg, #cfc6b8 0 4px, #e7e0d4 4px 8px); }
+
 /* sky: day or night */
 .card .sky {
-  height: 32%; display: flex; justify-content: space-between; align-items: flex-start; padding: .35em .45em;
+  height: 28%; flex: none; display: flex; justify-content: space-between; align-items: flex-start; padding: .35em .45em;
   background: linear-gradient(180deg, var(--day-1), var(--day-2)); color: #13324a;
 }
 .card.night .sky {
@@ -220,9 +229,6 @@ body.table .corner button { background: rgba(20, 10, 4, .55); border-color: rgba
 .card .set { display: inline-flex; gap: .1em; }
 .card .set .swatch { width: .8em; height: 1.2em; }
 
-/* thick color stripe at the bottom */
-.card .stripe { height: 16%; background: var(--c); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .25); }
-.card.c-none .stripe { background: repeating-linear-gradient(45deg, #cfc6b8 0 4px, #e7e0d4 4px 8px); }
 
 /* sanctuaries: golden frame */
 .card.sanct { box-shadow: inset 0 0 0 calc(var(--cw) * .035) #c9a03c, 0 2px 5px rgba(0, 0, 0, .45); }
@@ -331,7 +337,14 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4
 .why-option.chosen { background: var(--paper-2); box-shadow: inset 3px 0 0 var(--accent); }
 .why-option .card { margin: 0; }
 .why-total { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.why-parts { font-size: .85rem; color: var(--muted); }
+.why-parts { font-size: .85rem; color: var(--muted); list-style: none; margin: 0; padding: 0; }
+.why-parts li:first-child { color: var(--ink); font-weight: 600; }
+.why-parts li + li { margin-top: 2px; }
+.why-parts .chip, .why-verdict .chip { font-size: .72rem; min-width: 1.8em; }
+.why-verdict { margin: 0 0 8px; font-size: .92rem; }
+.why-option.pick { cursor: pointer; }
+.why-option.pick:hover { background: var(--paper-2); }
+
 @media (max-width: 560px) { .why-option { grid-template-columns: auto 1fr; } .why-parts { grid-column: 1 / -1; } }
 .rules h3 { margin-bottom: 2px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px; border-radius: 8px; background: var(--paper-2); }
@@ -378,4 +391,29 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4
   .card.size-l { --cw: 92px; }
   .card.size-m { --cw: 58px; }
   .tabletop { padding-bottom: 120px; }
+}
+
+/* phones: everything a bit smaller, so your own row and the market fit on
+   the screen together with the opponents (scroll only for many players) */
+@media (max-width: 520px) {
+  .tabletop { padding: 10px 6px 168px; gap: 10px; border-radius: 18px; }
+  .opponents { gap: 8px; }
+  .seat { gap: 4px; }
+  .mat { padding: 6px; gap: 4px 8px; min-height: 0; border-radius: 10px; }
+  .row-cards { gap: 3px; }
+  .sanct-row { padding-top: 4px; }
+  .opponents .mat .card.size-s { --cw: 34px; }
+  .seat.me .mat .card.size-m { --cw: 52px; }
+  .plaque { padding: 3px 10px; font-size: .85rem; }
+  .center { gap: 8px; flex-wrap: nowrap; padding: 2px 0; }
+  .pile .card { --cw: 34px; }
+  .pile .count { font-size: .7rem; padding: 0 6px; bottom: -8px; }
+  .market { gap: 4px; padding: 6px; flex-wrap: wrap; }
+  .market .card.size-m { --cw: 50px; }
+  .card.size-l { --cw: 88px; }
+  .hand .card { margin: 0 -8px; }
+  .prompt { font-size: .85rem; padding: 6px 12px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* tap a card in a row to see it bigger (hover = tap on touch screens) */
+  .mat .card.size-s:hover, .mat .card.size-m:hover { transform: scale(2.3); }
+  .opponents .mat .card.size-s:hover { transform: scale(2.6) translateY(25%); }
 }

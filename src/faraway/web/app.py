@@ -106,6 +106,13 @@ async def room_socket(ws: WebSocket) -> None:
     try:
         while True:
             message = await ws.receive_json()
+            if isinstance(message, dict) and message.get("action") == "hint":
+                # a hint goes only to the player who asked for it
+                try:
+                    await ws.send_json(await room.hint(token))
+                except RoomError as e:
+                    await ws.send_json({"type": "error", "error": str(e)})
+                continue
             try:
                 handle(room, token, message)
             except (RoomError, KeyError, IndexError, TypeError, ValueError) as e:

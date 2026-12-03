@@ -54,7 +54,7 @@ TEXTS: dict[str, dict[str, str]] = {
         # table
         "round": "Round {round}/{rounds}",
         "market": "Market:",
-        "market_hidden": "hidden until everyone has played",
+        "market_hidden": "hidden until the sanctuaries are chosen",
         "sanctuaries": "Sanctuaries:",
         "your_row": "Your row:",
         "your_sanctuaries": "Your sanctuaries:",
@@ -101,7 +101,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "color_set": "{points} pro Farbsatz",
         "round": "Runde {round}/{rounds}",
         "market": "Markt:",
-        "market_hidden": "verdeckt, bis alle ausgespielt haben",
+        "market_hidden": "verdeckt, bis die Heiligtümer gewählt sind",
         "sanctuaries": "Heiligtümer:",
         "your_row": "Deine Reihe:",
         "your_sanctuaries": "Deine Heiligtümer:",

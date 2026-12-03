@@ -71,9 +71,9 @@ def estimate_card(card: Card, visible: Sequence[Card], rounds_left: int, outlook
     return chance * _points(card.scoring, visible, rounds_left, outlook)
 
 
-def estimate_final(played: Sequence[Region], sanctuaries: Sequence[Sanctuary], rounds_left: int,
-                   outlook: Outlook | None = None, progress_weight: float = 0.0) -> float:
-    """Expected final score of a tableau – score_player(), but estimated.
+def estimate_cards(played: Sequence[Region], sanctuaries: Sequence[Sanctuary], rounds_left: int,
+                   outlook: Outlook | None = None, progress_weight: float = 0.0) -> list[tuple[Card, float]]:
+    """Expected points of EVERY card of a tableau: [(card, points), …].
 
     Same structure as score_player():
         region at position i sees  played[i:] + sanctuaries
@@ -82,16 +82,36 @@ def estimate_final(played: Sequence[Region], sanctuaries: Sequence[Sanctuary], r
     Why one outlook fits every position: future regions are always placed to
     the RIGHT of all current cards, and future sanctuaries are visible to
     every card – so every current card sees the same future.
+
+    Having the points per card (not just the sum) lets the bot explain itself:
+    "taking 27 adds 3.0 points to my card 20 (2 per night)".
     """
     played = list(played)
     sanctuaries = list(sanctuaries)
-    total = 0.0
-
-    for i, region in enumerate(played):
-        total += estimate_card(region, played[i:] + sanctuaries, rounds_left, outlook, progress_weight)
-
+    values = [(region, estimate_card(region, played[i:] + sanctuaries, rounds_left, outlook, progress_weight))
+              for i, region in enumerate(played)]
     everything = played + sanctuaries
-    for sanctuary in sanctuaries:
-        total += estimate_card(sanctuary, everything, rounds_left, outlook)
+    values += [(sanctuary, estimate_card(sanctuary, everything, rounds_left, outlook)) for sanctuary in sanctuaries]
+    return values
 
-    return total
+
+def estimate_final(played: Sequence[Region], sanctuaries: Sequence[Sanctuary], rounds_left: int,
+                   outlook: Outlook | None = None, progress_weight: float = 0.0) -> float:
+    """Expected final score of a tableau – score_player(), but estimated (the sum of estimate_cards)."""
+    return sum(points for _, points in estimate_cards(played, sanctuaries, rounds_left, outlook, progress_weight))
+
+
+def card_effects(before: list[tuple[Card, float]], after: list[tuple[Card, float]],
+                 min_change: float = 0.05) -> list[tuple[Card, float]]:
+    """Which cards gain or lose how much between two estimate_cards() results?
+
+    A new card (only in `after`) counts with its full value. Sorted by the
+    size of the change, tiny changes left out:
+
+        before: [(20, 4.0)]             after: [(20, 7.0), (27, 2.5)]
+        ->  [(20, +3.0), (27, +2.5)]
+    """
+    old = {(type(card), card.id): points for card, points in before}
+    changes = [(card, points - old.get((type(card), card.id), 0.0)) for card, points in after]
+    changes = [(card, delta) for card, delta in changes if abs(delta) >= min_change]
+    return sorted(changes, key=lambda change: -abs(change[1]))

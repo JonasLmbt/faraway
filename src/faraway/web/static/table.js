@@ -199,7 +199,13 @@ const TableView = (() => {
     const marketCards = v.market === null
       ? Array.from({ length: v.market_size }, () => Cards.back("region", { size: "m" })).join("")
       : v.market.map((c) => Cards.face(c, { size: "m", clickable: d && d.kind === "market" })).join("");
-    const center = over ? "" : `
+    // Choosing a sanctuary happens right here in the middle (no overlay), so
+    // your own row and hand stay fully visible; the market is still face down.
+    const choosingSanctuary = d && d.kind === "sanctuary";
+    const center = over ? "" : choosingSanctuary ? `
+      <div class="center sanct-choice">
+        <div class="row-cards">${d.options.map((c) => Cards.face(c, { size: "l", clickable: true })).join("")}</div>
+      </div>` : `
       <div class="center">
         <div class="pile">${Cards.back("region", { size: "m" })}<span class="count">${v.region_deck}</span></div>
         <div class="market ${v.market === null ? "hidden" : ""}" title="${v.market === null ? t("market_hidden") : t("market")}">${marketCards}</div>
@@ -213,7 +219,7 @@ const TableView = (() => {
       const angle = (k - (handCount - 1) / 2) * 7;
       const lift = Math.abs(k - (handCount - 1) / 2) * 10;
       return Cards.face(c, {
-        size: "l", clickable: d && d.kind === "play", chosen: chosenCard === c.id,
+        size: choosingSanctuary ? "m" : "l", clickable: d && d.kind === "play", chosen: chosenCard === c.id,
         hint: lastPlayed !== undefined && c.id > lastPlayed,
         style: `--rot:${angle}deg;--lift:${lift}px`,
       });
@@ -235,23 +241,18 @@ const TableView = (() => {
           </div>
         </div>
         <div class="prompt ${p.active ? "active" : ""}">${p.text}</div>
-        <div class="hand ${d && d.kind === "play" ? "active" : ""}">${hand}</div>
+        <div class="hand ${d && d.kind === "play" ? "active" : ""} ${choosingSanctuary ? "peek" : ""}">${hand}</div>
         <aside class="log ${logOpen ? "open" : ""}">
           <button class="log-toggle" type="button">${t("log")}</button>
           <ul>${v.events.slice().reverse().map((e) => eventHTML(v, e)).join("")}</ul>
         </aside>
       </div>
-      ${d && d.kind === "sanctuary" ? `
-        <div class="overlay"><div class="choose">
-          <h2>${t("p_sanct")}</h2>
-          <div class="row-cards">${d.options.map((c) => Cards.face(c, { size: "l", clickable: true })).join("")}</div>
-        </div></div>` : ""}
       ${over && showFinal ? finalHTML(v) : ""}`;
 
     // Clicks
     if (d) {
       const ids = new Set(d.options.map((c) => c.id));
-      const scope = d.kind === "sanctuary" ? root.querySelector(".overlay") : root;
+      const scope = d.kind === "sanctuary" ? root.querySelector(".sanct-choice") : root;
       scope.querySelectorAll(".card.clickable").forEach((el) => {
         const id = Number(el.dataset.card);
         if (!ids.has(id)) return;
@@ -263,6 +264,7 @@ const TableView = (() => {
         };
       });
     }
+    if (!d) document.getElementById("hint")?.remove(); // advice for a decision that is over
     root.querySelector(".log-toggle").onclick = () => {
       logOpen = !logOpen;
       save("logOpen", logOpen ? "1" : "0");
@@ -302,20 +304,27 @@ const TableView = (() => {
 
   // ------------------------------------------------------------ why did the bot play like that?
 
+  // One decision of a bot: every option, best first, with the parts of its
+  // value and the points it brings to the cards of the tableau.
+  function entryHTML(e, { title = true, clickable = false } = {}) {
+    return `
+      <div class="why-entry">
+        ${title ? `<h3>${t("round")} ${e.round} · ${t("j_" + e.kind)}</h3>` : ""}
+        <p class="why-verdict">${verdict(e, Cards.chip)}</p>
+        ${e.options.map((o) => `
+          <div class="why-option ${o.card.id === e.chosen ? "chosen" : ""} ${clickable ? "pick" : ""}" data-pick="${o.card.id}">
+            ${Cards.face(o.card, { size: "s" })}
+            <div class="why-total">${o.card.id === e.chosen ? "▶ " : ""}${num(o.total)}</div>
+            <ul class="why-parts">${optionLines(e.kind, o, Cards.chip).map((line) => `<li>${line}</li>`).join("")}</ul>
+          </div>`).join("")}
+      </div>`;
+  }
+
   function whyHTML(seat, round) {
     const rounds = [...new Set(seat.journal.map((e) => e.round))];
     const tabs = [null, ...rounds].map((r) =>
       `<button class="small ${r === round ? "" : "ghost"}" data-why-round="${r ?? ""}">${r ?? t("why_all")}</button>`).join("");
-    const entries = seat.journal.filter((e) => round === null || e.round === round).map((e) => `
-      <div class="why-entry">
-        <h3>${t("round")} ${e.round} · ${t("j_" + e.kind)}</h3>
-        ${e.options.map((o) => `
-          <div class="why-option ${o.card.id === e.chosen ? "chosen" : ""}">
-            ${Cards.face(o.card, { size: "s" })}
-            <div class="why-total">${o.card.id === e.chosen ? "▶ " : ""}${o.total.toFixed(1)}</div>
-            <div class="why-parts">${esc(partsText(o.parts))}</div>
-          </div>`).join("")}
-      </div>`).join("");
+    const entries = seat.journal.filter((e) => round === null || e.round === round).map((e) => entryHTML(e)).join("");
     return `<div class="overlay" id="why"><div class="sheet why">
         <div class="row"><h2 style="margin:0;flex:1">${esc(t("why_title", { who: seat.name }))}</h2>
           <button class="ghost small" id="closewhy" aria-label="close">✕</button></div>
@@ -333,6 +342,40 @@ const TableView = (() => {
     document.getElementById("closewhy").onclick = () => el.remove();
     el.querySelectorAll("[data-why-round]").forEach((b) =>
       (b.onclick = () => showWhy(seat, b.dataset.whyRound ? Number(b.dataset.whyRound) : null)));
+  }
+
+  // ------------------------------------------------------------ hint: what would the bot do in my place?
+
+  function requestHint() {
+    if (!Game.view || !Game.view.decision) return App.toast(t("hint_none"));
+    App.toast(t("hint_wait"));
+    Game.hint();
+  }
+
+  function showHint(entry) {
+    const d = Game.view && Game.view.decision;
+    if (!d || d.kind !== entry.kind) return; // the decision is already over
+    document.getElementById("hint")?.remove();
+    document.body.insertAdjacentHTML("beforeend", `<div class="overlay" id="hint"><div class="sheet why">
+        <div class="row"><h2 style="margin:0;flex:1">${t("hint_title")}</h2>
+          <button class="ghost small" id="closehint" aria-label="close">✕</button></div>
+        <p class="why-hint">${t("hint_text")}</p>
+        <p><b>${t({ play: "p_play", sanctuary: "p_sanct", market: "p_market" }[entry.kind])}</b></p>
+        ${entryHTML(entry, { title: false, clickable: true })}
+      </div></div>`);
+    const el = document.getElementById("hint");
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    document.getElementById("closehint").onclick = () => el.remove();
+    el.querySelectorAll("[data-pick]").forEach((row) => (row.onclick = () => {
+      const now = Game.view && Game.view.decision;
+      el.remove();
+      if (!now || now.kind !== entry.kind) return;
+      const id = Number(row.dataset.pick);
+      if (now.kind === "play") chosenCard = id;
+      Game.view.decision = null;
+      Game.send({ action: "choose", card: id });
+      render();
+    }));
   }
 
   function rulesHTML() {
@@ -354,7 +397,28 @@ const TableView = (() => {
         if (type === "view" || type === "home") render();
         else if (type === "error") App.toast(t("error", { e: t(data) }));
         else if (type === "fatal") renderMessage(t(data));
+        else if (type === "hint" && App.mode === "table") showHint(data);
       });
+      // Hidden shortcuts for advice from the heuristic bot (shown nowhere):
+      //   keyboard: H
+      //   phone:    press and hold the instruction at the top for a moment
+      document.addEventListener("keydown", (e) => {
+        if (App.mode !== "table" || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target.closest && e.target.closest("input, textarea, select")) return;
+        if (e.key === "Escape") document.getElementById("hint")?.remove();
+        if (e.key === "h" || e.key === "H") requestHint();
+      });
+      let holdTimer = null;
+      root.addEventListener("pointerdown", (e) => {
+        if (!e.target.closest(".prompt.active")) return;
+        holdTimer = setTimeout(() => { holdTimer = null; requestHint(); }, 600);
+      });
+      const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+      root.addEventListener("pointerup", cancelHold);
+      root.addEventListener("pointercancel", cancelHold);
+      root.addEventListener("pointerleave", cancelHold);
+      // no context menu / text selection while holding the instruction
+      root.addEventListener("contextmenu", (e) => { if (e.target.closest(".prompt")) e.preventDefault(); });
       render();
     },
     render,

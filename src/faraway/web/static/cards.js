@@ -4,12 +4,12 @@
 // Card layout (all sizes scale with the CSS variable --cw = card width):
 //
 //   ┌──────────────┐
-//   │ 41      ◆ ◎  │  top: number + icons; dark sky = night card, light sky = day card
+//   │██████████████│  thick band in the region's color – at the TOP, so it
+//   ├──────────────┤  stays visible when the hand is cut off at the bottom
+//   │ 41      ◆ ◎  │  sky: number + icons; dark sky = night card, light sky = day card
 //   ├──────────────┤
 //   │  needs ◆◆✦   │  requirement (if any)
 //   │   4 × ☾      │  scoring
-//   ├──────────────┤
-//   │██████████████│  thick stripe in the region's color
 //   └──────────────┘
 
 const Cards = (() => {
@@ -77,9 +77,9 @@ const Cards = (() => {
     const pts = opts.points !== undefined ? `<span class="earned ${opts.points ? "" : "zero"}">${opts.points}</span>` : "";
     const hint = opts.hint ? `<span class="hint" title="${t("to_sanct")}">✦</span>` : "";
     return `<div class="${classes.join(" ")}" data-card="${card.id}" ${opts.style ? `style="${opts.style}"` : ""}>
+        <div class="band" title="${card.color ? t(card.color) : ""}"></div>
         <div class="sky"><span class="num">${num}</span><span class="icons">${icons(card.icons, ["night"])}</span></div>
-        <div class="mid">${req}<div class="score">${scoring(card.scoring)}</div></div>
-        <div class="stripe"></div>${pts}${hint}
+        <div class="mid">${req}<div class="score">${scoring(card.scoring)}</div></div>${pts}${hint}
       </div>`;
   }
 

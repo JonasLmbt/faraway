@@ -112,7 +112,8 @@ class GameState:
     region_deck:    face-down regions still to be drawn (top = last element)
     sanctuary_deck: face-down sanctuaries still to be drawn (top = last element)
     market:         regions in the middle for this round
-    market_revealed: False until play_cards() in this round, then True.
+    market_revealed: False until the market phase of this round (reveal_market()),
+                    i.e. hidden while cards are played AND while sanctuaries are chosen.
     discarded:      market cards nobody took – they are out of the game for good
                     (public: everyone saw them in the market)
                     Observations only show the market once it is revealed.
@@ -206,8 +207,6 @@ def play_cards(state: GameState, choices: list[Region]) -> None:
     All choices are validated BEFORE anything changes. Otherwise an invalid
     choice for player 2 would leave players 0 and 1 having already played.
 
-    Afterwards the market is revealed (state.market_revealed = True).
-
     Raises:
         ValueError: wrong number of choices, or a card not in the hand.
     """
@@ -222,7 +221,6 @@ def play_cards(state: GameState, choices: list[Region]) -> None:
     for player, card in zip(state.players, choices):
         player.hand.remove(card)
         player.played.append(card)
-    state.market_revealed = True
 
 
 # --------------------------------------------------------------------------
@@ -368,6 +366,16 @@ def keep_sanctuaries(
         keep_sanctuary(state, i, options[i], choices[i])
 
 
+def reveal_market(state: GameState) -> None:
+    """Turn the market face up – at the start of the market phase.
+
+    Until then (while playing cards and choosing sanctuaries) nobody may see
+    it, so nobody can pick a sanctuary with the market in mind.
+    Calling it twice does no harm.
+    """
+    state.market_revealed = True
+
+
 def take_from_market(state: GameState, player_index: int, card: Region) -> None:
     """Move `card` from the market into the player's hand.
 
@@ -398,7 +406,7 @@ def end_round(state: GameState) -> None:
     """
     state.discarded.extend(state.market)
     state.market.clear()
-    state.market_revealed = False  # the new market stays hidden until play_cards()
+    state.market_revealed = False  # the new market stays hidden until reveal_market()
     state.round += 1
     if state.round < ROUNDS:
         state.market = _draw(state.region_deck, len(state.players) + 1)
