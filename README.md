@@ -20,7 +20,7 @@ Everyone plays 8 region cards in a row, one per round. A card played *higher*
 than your previous one earns a sanctuary. After each round you pick a new card
 from a market – lower numbers pick first. The twist: the row is scored
 **backwards**, from the last card to the first, and each card only sees the
-cards played *after* it. So the cards you play early decide what your late
+cards played *after* it. So the cards you play late decide what your early
 cards are worth. Full rules: the **i** icon on the website, or `rules` in the
 terminal.
 

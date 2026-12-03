@@ -393,27 +393,53 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4
   .tabletop { padding-bottom: 120px; }
 }
 
-/* phones: everything a bit smaller, so your own row and the market fit on
-   the screen together with the opponents (scroll only for many players) */
+/* Phones: the market, your own row and your hand are always completely
+   visible. The opponents get the space that is left and scroll on their own.
+   Tap a card in a row to see it big (see zoomCard in table.js). */
 @media (max-width: 520px) {
-  .tabletop { padding: 10px 6px 168px; gap: 10px; border-radius: 18px; }
-  .opponents { gap: 8px; }
+  .room.playing { padding: 92px 6px 6px; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  .playing .tabletop { flex: 1; width: 100%; min-height: 0; padding: 8px 6px; gap: 8px; border-radius: 18px; box-shadow: 0 0 0 5px #4b2a14, inset 0 0 60px rgba(0, 0, 0, .45); }
+  .playing .opponents {
+    flex: 1 1 0; min-height: 90px; overflow-y: auto; gap: 6px;
+    flex-wrap: nowrap; flex-direction: column; justify-content: flex-start;
+  }
+  .playing .opponents.opponents .seat { flex: none; margin: auto 0; }
   .seat { gap: 4px; }
-  .mat { padding: 6px; gap: 4px 8px; min-height: 0; border-radius: 10px; }
+  .mat { padding: 5px; gap: 4px 8px; min-height: 0; border-radius: 10px; }
   .row-cards { gap: 3px; }
   .sanct-row { padding-top: 4px; }
-  .opponents .mat .card.size-s { --cw: 34px; }
-  .seat.me .mat .card.size-m { --cw: 52px; }
+  .opponents .mat .card.size-s { --cw: 38px; }
+  .opponents .mat .sanct-row .card.size-s { --cw: 32px; }
   .plaque { padding: 3px 10px; font-size: .85rem; }
-  .center { gap: 8px; flex-wrap: nowrap; padding: 2px 0; }
-  .pile .card { --cw: 34px; }
-  .pile .count { font-size: .7rem; padding: 0 6px; bottom: -8px; }
-  .market { gap: 4px; padding: 6px; flex-wrap: wrap; }
-  .market .card.size-m { --cw: 50px; }
-  .card.size-l { --cw: 88px; }
-  .hand .card { margin: 0 -8px; }
+
+  .center { padding: 0; }
+  .pile, .market:empty { display: none; }
+  .market { gap: 4px; padding: 5px; flex-wrap: nowrap; }
+  .market .card.size-m { --cw: min(66px, calc((100vw - 34px) / var(--n) - 4px)); }
+  .sanct-choice .row-cards { gap: 6px; flex-wrap: nowrap; }
+  .sanct-choice .card.size-l { --cw: min(88px, calc((100vw - 24px) / var(--n) - 6px)); }
+
+  .seat.me { position: relative; margin-top: 0; }
+  .seat.me .plaque { font-size: .9rem; }
+  .seat.me .mat .card.size-m { --cw: 50px; }
+  .seat.me .mat .sanct-row .card.size-m { --cw: 42px; }
+
+  .playing .hand { position: static; transform: none; gap: 6px; }
+  .playing .hand .card { --cw: min(27vw, 15vh); margin: 0; transform: none; }
+  .playing .hand:not(.active) .card { --cw: min(22vw, 12vh); }
+  .playing .hand.active .card.clickable:hover, .playing .hand .card.chosen { transform: none; box-shadow: 0 0 0 3px #ffd97a, 0 6px 16px rgba(0, 0, 0, .5); }
+
+  .log { position: absolute; left: 0; top: 0; bottom: auto; width: auto; }
+  .log-toggle { padding: 4px 10px; }
+  .log ul { position: absolute; left: 0; bottom: 100%; width: 230px; margin: 0 0 6px; }
+  .status { display: none; }
   .prompt { font-size: .85rem; padding: 6px 12px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  /* tap a card in a row to see it bigger (hover = tap on touch screens) */
-  .mat .card.size-s:hover, .mat .card.size-m:hover { transform: scale(2.3); }
-  .opponents .mat .card.size-s:hover { transform: scale(2.6) translateY(25%); }
+  .mat .card.size-s:hover, .mat .card.size-m:hover { transform: none; }
 }
+/* small phones: your whole row in one line */
+@media (max-width: 520px) and (max-height: 740px) {
+  .seat.me .mat .card.size-m { --cw: calc((100vw - 34px) / 8 - 3px); }
+  .seat.me .mat .sanct-row .card.size-m { --cw: 34px; }
+}
+.zoom { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .6); }
+.zoom .card { --cw: 62vw; }

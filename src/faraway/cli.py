@@ -327,11 +327,12 @@ def make_listener(names: list[str], watch: bool):
                 if needs_sanctuary(state.players[i]):
                     extra = "  → " + (t("you_draw") if names[i] == you else t("they_draw"))
                 print(f"  {names[i]:<8} {fmt_card(card)}{paint(extra, '35')}")
-            if state.market:  # revealed now that everyone has played
-                print(f"  {t('market'):<9}{fmt_row(state.market)}")
 
         elif event == "sanctuary":
             print("  " + about(info["player"], "you_keep", "they_keep", card=fmt_tag(info["card"])))
+
+        elif event == "market_revealed":
+            print(f"  {t('market'):<9}{fmt_row(state.market)}")
 
         elif event == "market":
             print("  " + about(info["player"], "you_take", "they_take", card=fmt_tag(info["card"])))

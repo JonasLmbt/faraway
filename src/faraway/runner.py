@@ -14,6 +14,7 @@ called after every public event, so a UI can show what happened:
     "played"       choices: list[Region]   everyone revealed their card
     "sanctuary"    player: int,            a player kept a sanctuary
                    card: Sanctuary
+    "market_revealed"  –                   the market is turned face up
     "market"       player: int,            a player took a market card
                    card: Region
     "game_over"    scores: list[int]       final scores
@@ -119,7 +120,9 @@ def _market_turn(state: GameState, players: Sequence[Bot], i: int, listener: Lis
     """Player i takes a card from the market (not in the last round)."""
     if state.round >= ROUNDS:
         return
-    reveal_market(state)  # the first market turn of the round turns it face up
+    if not state.market_revealed:  # the first market turn of the round turns it face up
+        reveal_market(state)
+        listener("market_revealed", state)
     market = list(state.market)
     card = market[0] if len(market) == 1 else players[i].choose_from_market(observe(state, i), market)
     take_from_market(state, i, card)

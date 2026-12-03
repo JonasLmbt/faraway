@@ -181,6 +181,14 @@ const TableView = (() => {
     return "";
   }
 
+  function zoomCard(card) {
+    const overlay = document.createElement("div");
+    overlay.className = "zoom";
+    overlay.append(card.cloneNode(true));
+    overlay.onclick = () => overlay.remove();
+    document.body.append(overlay);
+  }
+
   function renderGame(v) {
     if (v.round !== lastRound) { chosenCard = null; lastRound = v.round; }
     if (lastPhase !== "over" && v.phase === "over") showFinal = true;
@@ -203,12 +211,12 @@ const TableView = (() => {
     // your own row and hand stay fully visible; the market is still face down.
     const choosingSanctuary = d && d.kind === "sanctuary";
     const center = over ? "" : choosingSanctuary ? `
-      <div class="center sanct-choice">
+      <div class="center sanct-choice" style="--n:${d.options.length}">
         <div class="row-cards">${d.options.map((c) => Cards.face(c, { size: "l", clickable: true })).join("")}</div>
       </div>` : `
       <div class="center">
         <div class="pile">${Cards.back("region", { size: "m" })}<span class="count">${v.region_deck}</span></div>
-        <div class="market ${v.market === null ? "hidden" : ""}" title="${v.market === null ? t("market_hidden") : t("market")}">${marketCards}</div>
+        <div class="market ${v.market === null ? "hidden" : ""}" style="--n:${v.market_size}" title="${v.market === null ? t("market_hidden") : t("market")}">${marketCards}</div>
         <div class="pile">${Cards.back("sanctuary", { size: "m" })}<span class="count">${v.sanctuary_deck}</span></div>
       </div>`;
 
@@ -226,8 +234,9 @@ const TableView = (() => {
     }).join("");
 
     const p = promptText(v);
+    const scrolled = root.querySelector(".opponents")?.scrollTop || 0; // phones: keep the place in the list
     root.innerHTML = `
-      <div class="room">
+      <div class="room playing">
         <div class="hud">${t("round")} <b>${v.round}/${v.rounds}</b> · ${t("room")} <b class="code-inline">${v.code}</b></div>
         <div class="tabletop">
           <div class="opponents n${others.length}">${others.map((i) => seatHTML(v, v.seats[i], i, over)).join("")}</div>
@@ -238,16 +247,17 @@ const TableView = (() => {
               ${row(me.played, "m", over ? me.region_points : null)}
               ${me.sanctuaries.length ? `<div class="sanct-row">${row(me.sanctuaries, "m", over ? me.sanctuary_points : null)}</div>` : ""}
             </div>
+            <aside class="log ${logOpen ? "open" : ""}">
+              <button class="log-toggle" type="button">${t("log")}</button>
+              <ul>${v.events.slice().reverse().map((e) => eventHTML(v, e)).join("")}</ul>
+            </aside>
           </div>
+          <div class="hand ${d && d.kind === "play" ? "active" : ""} ${choosingSanctuary ? "peek" : ""}">${hand}</div>
         </div>
         <div class="prompt ${p.active ? "active" : ""}">${p.text}</div>
-        <div class="hand ${d && d.kind === "play" ? "active" : ""} ${choosingSanctuary ? "peek" : ""}">${hand}</div>
-        <aside class="log ${logOpen ? "open" : ""}">
-          <button class="log-toggle" type="button">${t("log")}</button>
-          <ul>${v.events.slice().reverse().map((e) => eventHTML(v, e)).join("")}</ul>
-        </aside>
       </div>
       ${over && showFinal ? finalHTML(v) : ""}`;
+    root.querySelector(".opponents").scrollTop = scrolled;
 
     // Clicks
     if (d) {
@@ -407,6 +417,11 @@ const TableView = (() => {
         if (e.target.closest && e.target.closest("input, textarea, select")) return;
         if (e.key === "Escape") document.getElementById("hint")?.remove();
         if (e.key === "h" || e.key === "H") requestHint();
+      });
+      // Phone: tap a small card on the table to see it big, tap again to close.
+      root.addEventListener("click", (e) => {
+        const card = e.target.closest(".mat .card");
+        if (card && matchMedia("(max-width: 520px)").matches) zoomCard(card);
       });
       let holdTimer = null;
       root.addEventListener("pointerdown", (e) => {
