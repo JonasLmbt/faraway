@@ -42,7 +42,8 @@ src/faraway/
     random_bot.py              plays at random
     greedy_bot.py              takes what scores most right now
     mean_bot.py                plays low cards to pick first and takes what the others want
-    heuristic/                 the strongest bot, split into readable parts (see below)
+    heuristic/                 estimates the final score, split into readable parts (see below)
+    montecarlo/                the strongest bot: simulates the rest of the game (see below)
     registry.py                all bots in one place (arena + website)
   web/                         Starlette + WebSockets server and the browser client
 tests/                         pytest, one file per module
@@ -58,6 +59,13 @@ results/                       measurement output (opening ranking)
 | greedy    | maximise the current score | 15 % |
 | mean      | play low, take the card the next player wants | 14 % |
 | heuristic | estimate the **final** score of every option | 71 % |
+
+The **Monte Carlo bot** (`src/faraway/bots/montecarlo/`) is the strongest one. It
+deals the hidden cards at random, plays every promising option to the end in
+many such imagined games, and takes the one with the best average. With 0.6
+seconds per move it wins about 65 % of 3-player games against two heuristic bots
+(33 % would be equal strength). It is much slower than the others: use few games
+in the arena, e.g. `--bots heuristic,montecarlo --games 20 --jobs 8`.
 
 The heuristic bot (`src/faraway/bots/heuristic/`) is written to be read, in this order:
 

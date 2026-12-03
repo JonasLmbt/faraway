@@ -58,6 +58,7 @@ log = logging.getLogger(__name__)
 MAX_SEATS = 6
 MIN_SEATS = 2
 BOT_MARKET_DELAY = 0.7  # seconds – so humans can follow the bots' market picks
+BOT_THINKING_TIME = 1.0  # seconds per decision for bots that simulate (Monte Carlo)
 ROOM_IDLE_TIMEOUT = 60 * 60  # remove rooms nobody has looked at for an hour
 CODE_ALPHABET = "".join(c for c in string.ascii_uppercase if c not in "IO")
 
@@ -139,6 +140,7 @@ class Room:
     pending: dict[int, Pending] = field(default_factory=dict)
     events: list[dict[str, Any]] = field(default_factory=list)
     event_counter: int = 0
+    thinking: set[int] = field(default_factory=set)  # seats of bots that are simulating right now
     clients: dict[Any, str] = field(default_factory=dict)  # websocket -> token
     last_activity: float = field(default_factory=time.monotonic)
     task: asyncio.Task | None = None
@@ -259,7 +261,16 @@ class Room:
         if self.seats[i].is_bot:
             if kind == "market":
                 await asyncio.sleep(BOT_MARKET_DELAY)
-            return self._bot_choice(i, kind, options)
+            if not hasattr(self.seats[i].bot, "time_limit"):
+                return self._bot_choice(i, kind, options)
+            # This bot thinks for seconds: let it work in a thread, so all
+            # rooms keep running, and show the others whom they wait for.
+            self.thinking.add(i)
+            await self.broadcast()
+            try:
+                return await asyncio.to_thread(self._bot_choice, i, kind, options)
+            finally:
+                self.thinking.discard(i)
 
         future = asyncio.get_running_loop().create_future()
         self.pending[i] = Pending(kind, list(options), future)
@@ -375,7 +386,7 @@ class Room:
                 "kind": seat.kind,
                 "host": seat.token == self.host_token and seat.token is not None,
                 "connected": seat.is_bot or seat.connections > 0,
-                "waiting": i in self.pending,
+                "waiting": i in self.pending or i in self.thinking,
             }
             if state is not None:
                 p = state.players[i]
@@ -455,6 +466,9 @@ def make_room_bot(kind: str):
     bot = BOTS[kind](None)
     if hasattr(bot, "explain"):
         bot.explain = True
+    if hasattr(bot, "time_limit"):
+        bot.time_limit = BOT_THINKING_TIME
+        bot.simulations = 200  # as many as fit into the time
     return bot
 
 

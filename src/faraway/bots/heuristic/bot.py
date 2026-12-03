@@ -41,7 +41,7 @@ from typing import NamedTuple
 
 from faraway.bots.heuristic.estimate import card_effects, estimate_cards, estimate_final
 from faraway.bots.heuristic.opening_book import load_opening_book
-from faraway.bots.heuristic.outlook import Outlook, make_outlook, sanctuary_quality
+from faraway.bots.heuristic.outlook import SIMULATIONS, Outlook, make_outlook, sanctuary_quality
 from faraway.cards import Card, Region, Sanctuary
 from faraway.game import ROUNDS, Observation
 
@@ -108,12 +108,14 @@ class HeuristicBot:
     """Values every option by its estimated final score plus rules of thumb."""
 
     def __init__(self, name: str = "HeuristicBot", weights: dict[str, float] | None = None,
-                 explain: bool = False):
+                 explain: bool = False, futures: int = SIMULATIONS):
         """weights: only the ones you want to change, e.g. {"market": 4.0}.
-        explain: write every decision into self.journal (see the top of this file)."""
+        explain: write every decision into self.journal (see the top of this file).
+        futures: see outlook.expected_sanctuaries; fewer = faster, but rougher."""
         self.name = name
         self.weights = {**DEFAULT_WEIGHTS, **(weights or {})}
         self.explain = explain
+        self.futures = futures
         self.journal: list[dict] = []
 
     def situation(self, obs: Observation, kind: str, card: Card) -> Situation:
@@ -126,16 +128,17 @@ class HeuristicBot:
             # A high card makes future sanctuaries less likely; a card that
             # gives one now makes one certain.
             gives_sanctuary = bool(played) and card.id > played[-1].id
-            outlook = make_outlook(obs, card, rounds_left, sanctuary_now=gives_sanctuary, collect=collect)
+            outlook = make_outlook(obs, card, rounds_left, sanctuary_now=gives_sanctuary, collect=collect,
+                                   futures=self.futures)
             return Situation((played, sanctuaries), (played + [card], sanctuaries), rounds_left, outlook)
         if kind == "sanctuary":
             rounds_left = ROUNDS - obs.round
-            outlook = make_outlook(obs, _last(obs), rounds_left, collect=collect)
+            outlook = make_outlook(obs, _last(obs), rounds_left, collect=collect, futures=self.futures)
             return Situation((played, sanctuaries), (played, sanctuaries + [card]), rounds_left, outlook)
         # market: the card can be played next round at the earliest, so one
         # region fewer will follow it than follow this round's card.
         rounds_left = ROUNDS - obs.round - 1
-        outlook = make_outlook(obs, _last(obs), rounds_left + 1, collect=collect)
+        outlook = make_outlook(obs, _last(obs), rounds_left + 1, collect=collect, futures=self.futures)
         return Situation((played, sanctuaries), (played + [card], sanctuaries), rounds_left, outlook)
 
     def effects(self, obs: Observation, kind: str, card: Card) -> list[tuple[Card, float]]:

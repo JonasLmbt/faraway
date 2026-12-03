@@ -57,7 +57,7 @@ const TEXTS = {
     j_play: "plays", j_sanctuary: "keeps sanctuary", j_market: "takes from market",
     seed_line: "Seed of this game: {seed}",
     t_why_usage: "Usage: why N [ROUND]  – e.g. why 3 or why 3 7", t_why_after: "The bots explain their moves after the game.",
-    t_why_none: "This player has no explanations (only heuristic bots keep a journal).",
+    t_why_none: "This player has no explanations (only heuristic and Monte Carlo bots keep a journal).",
     rules_title: "How to play", to_table: "Switch to table view", to_terminal: "Switch to terminal view",
     // terminal
     t_hint: "Type help for all commands, table to switch to the table view.",
@@ -68,6 +68,8 @@ const TEXTS = {
     t_lobby_cmds_host: "Commands: bot TYPE = add a bot (types: {kinds}) · kick N = remove player N · start = start the game",
     bot_kind: "Bot type", unknown_bot: "This bot type is not available.",
     k_random: "Random – plays at random", k_greedy: "Greedy – takes what scores right now",
+    k_montecarlo: "Monte Carlo – simulates many games (strongest)",
+    x_simulated: "{v} points on average in {n} simulated games", r_simulated: "it did better in the simulated games",
     k_heuristic: "Heuristic – thinks ahead", k_mean: "Mean – snatches cards from the others",
     t_lobby_cmds_guest: "Waiting for the host to start. Commands: players · help",
     t_choose_play: "Which card do you play?",
@@ -146,7 +148,7 @@ const TEXTS = {
     j_play: "spielt", j_sanctuary: "behält Heiligtum", j_market: "nimmt aus dem Markt",
     seed_line: "Seed dieser Partie: {seed}",
     t_why_usage: "Aufruf: why N [RUNDE]  – z. B. why 3 oder why 3 7", t_why_after: "Die Bots erklären ihre Züge nach der Partie.",
-    t_why_none: "Für diesen Spieler gibt es keine Erklärungen (nur Heuristik-Bots führen ein Journal).",
+    t_why_none: "Für diesen Spieler gibt es keine Erklärungen (nur Heuristik- und Monte-Carlo-Bots führen ein Journal).",
     rules_title: "Spielregeln", to_table: "Zur Tischansicht wechseln", to_terminal: "Zur Terminalansicht wechseln",
     t_hint: "Tippe help für alle Befehle, table für die Tischansicht.",
     t_ask_name: "Wie heißt du?",
@@ -156,6 +158,8 @@ const TEXTS = {
     t_lobby_cmds_host: "Befehle: bot TYP = Bot hinzufügen (Typen: {kinds}) · kick N = Spieler N entfernen · start = Spiel starten",
     bot_kind: "Bot-Typ", unknown_bot: "Diesen Bot-Typ gibt es nicht.",
     k_random: "Zufall – spielt zufällig", k_greedy: "Gierig – nimmt, was sofort Punkte bringt",
+    k_montecarlo: "Monte Carlo – simuliert viele Partien (am stärksten)",
+    x_simulated: "im Schnitt {v} Punkte in {n} simulierten Partien", r_simulated: "sie in den simulierten Partien besser abschnitt",
     k_heuristic: "Heuristik – denkt voraus", k_mean: "Fies – schnappt anderen Karten weg",
     t_lobby_cmds_guest: "Warte, bis der Host startet. Befehle: players · help",
     t_choose_play: "Welche Karte spielst du aus?",
@@ -241,6 +245,8 @@ const PART_ORDER = ["sanctuary", "future_sanctuaries", "market", "opening"];
 
 /** One option in plain words: a list of lines (strings, may contain label() HTML). */
 function optionLines(kind, option, label) {
+  // Monte Carlo bots don't calculate parts, they count what came out.
+  if (option.parts.simulated !== undefined) return [t("x_simulated", { v: num(option.parts.simulated), n: option.worlds })];
   const lines = [];
   const effects = option.effects || [];
   const gain = effects.reduce((sum, e) => sum + e.points, 0);
@@ -264,7 +270,7 @@ function verdict(entry, label) {
   const best = entry.options.find((o) => o.card.id === entry.chosen) || entry.options[0];
   const other = entry.options.find((o) => o !== best);
   if (!other) return t("x_only", { card: label(best.card) });
-  let reason = "final_estimate";
+  let reason = best.parts.simulated !== undefined ? "simulated" : "final_estimate";
   let lead = -Infinity;
   for (const name of Object.keys(best.parts)) {
     const diff = best.parts[name] - (other.parts[name] || 0);

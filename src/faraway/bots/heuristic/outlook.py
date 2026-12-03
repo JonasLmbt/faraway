@@ -149,7 +149,8 @@ def average_per_region() -> dict[str, float]:
 SIMULATIONS = 64  # how many imagined futures expected_sanctuaries() plays through
 
 
-def expected_sanctuaries(obs: Observation, last_card: Region | None, rounds_left: int) -> float:
+def expected_sanctuaries(obs: Observation, last_card: Region | None, rounds_left: int,
+                         futures: int = SIMULATIONS) -> float:
     """How many more sanctuaries will I probably get after playing `last_card`?
 
     Rule of the game: you get a sanctuary when your card is HIGHER than your
@@ -170,7 +171,7 @@ def expected_sanctuaries(obs: Observation, last_card: Region | None, rounds_left
                       estimates how often "higher than before" happens
         count the rounds where the card was higher than the one before
 
-    The average over SIMULATIONS imagined futures is the estimate. It is
+    The average over all imagined futures (`futures`) is the estimate. It is
     never more than there are sanctuaries left.
 
     Examples (4 rounds left, measured with this function):
@@ -185,11 +186,12 @@ def expected_sanctuaries(obs: Observation, last_card: Region | None, rounds_left
     unseen_regions, *_, sanctuaries_left = _base(obs)
     unseen = tuple(c.id for c in unseen_regions)
     start = last_card.id if last_card is not None else None
-    return min(_simulate(start, hand, rounds_left, unseen), sanctuaries_left)
+    return min(_simulate(start, hand, rounds_left, unseen, futures), sanctuaries_left)
 
 
 @lru_cache(maxsize=512)
-def _simulate(start: int | None, hand: tuple[int, ...], rounds_left: int, unseen: tuple[int, ...]) -> float:
+def _simulate(start: int | None, hand: tuple[int, ...], rounds_left: int, unseen: tuple[int, ...],
+              futures: int) -> float:
     """The fast-forward games of expected_sanctuaries() – only card NUMBERS go in.
 
     It only depends on its arguments, so the answer is remembered
@@ -223,7 +225,7 @@ def _simulate(start: int | None, hand: tuple[int, ...], rounds_left: int, unseen
     n_bits = n.bit_length()
 
     total = 0
-    for _ in range(SIMULATIONS):
+    for _ in range(futures):
         # The market picks of the coming rounds, in order (= rng.sample(unseen, picks)).
         deck = []
         if use_pool:
@@ -269,7 +271,7 @@ def _simulate(start: int | None, hand: tuple[int, ...], rounds_left: int, unseen
                 total += 1
             my_hand.remove(card)
             previous = card
-    return total / SIMULATIONS
+    return total / futures
 
 
 def sanctuary_choices(obs: Observation, last_card: Region | None) -> int:
@@ -376,7 +378,8 @@ def collect_focus(cards: Sequence[Card], base: Outlook, unseen: Sequence[Card], 
 
 
 def make_outlook(obs: Observation, last_card: Region | None, rounds_left: int,
-                 sanctuary_now: bool = False, collect: float = 0.0) -> Outlook:
+                 sanctuary_now: bool = False, collect: float = 0.0,
+                 futures: int = SIMULATIONS) -> Outlook:
     """The outlook of one player, using everything the Observation shows.
 
     obs            what the player knows
@@ -385,9 +388,10 @@ def make_outlook(obs: Observation, last_card: Region | None, rounds_left: int,
     sanctuary_now  does last_card give a sanctuary in THIS round already?
                    (Then one more sanctuary is certain.)
     collect        0 … 1: how much I chase what my cards pay for (collect_focus)
+    futures        imagined futures for expected_sanctuaries (fewer = faster, rougher)
     """
     unseen, region_avg, region_left, sanctuary_avg, sanctuary_left, _ = _base(obs)
-    expected = expected_sanctuaries(obs, last_card, rounds_left) + (1.0 if sanctuary_now else 0.0)
+    expected = expected_sanctuaries(obs, last_card, rounds_left, futures) + (1.0 if sanctuary_now else 0.0)
     choices = sanctuary_choices(obs, last_card)
     outlook = Outlook(region_avg, region_left, sanctuary_avg, sanctuary_left, expected, choices)
     if collect > 0:
