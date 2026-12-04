@@ -30,6 +30,7 @@ from typing import Any
 import random
 
 from faraway.bots.heuristic import HeuristicBot
+from faraway.bots.montecarlo import MonteCarloBot
 from faraway.bots.registry import BOTS, ready_bots
 from faraway.cards import Card, ColorSet, Flat, Icons, Per, Region, Sanctuary, all_regions, all_sanctuaries
 from faraway.game import (
@@ -282,8 +283,8 @@ class Room:
 
     # ---------------------------------------------------------------- hints
 
-    async def hint(self, token: str) -> dict[str, Any]:
-        """What would the heuristic bot do in this player's place – and why?
+    async def hint(self, token: str, kind: str = "heuristic") -> dict[str, Any]:
+        """What would a bot (heuristic or montecarlo) do in this player's place – and why?
 
         Only for the decision the player is facing right now, and only with
         what the player may see (observe()), so it never reveals secrets.
@@ -295,9 +296,13 @@ class Room:
             raise RoomError("nothing_to_choose")
         obs = observe(self.state, index)
         options = list(pending.options)
-        advisor = HeuristicBot("advisor")
+        if kind == "montecarlo":
+            # shortlist=None: show a result for EVERY option
+            advisor = MonteCarloBot(simulations=400, time_limit=BOT_THINKING_TIME, shortlist=None)
+        else:
+            kind, advisor = "heuristic", HeuristicBot("advisor")
         entry = await asyncio.to_thread(advisor.explain_decision, obs, pending.kind, options)
-        return {"type": "hint", **entry_json(entry)}
+        return {"type": "hint", "bot": kind, **entry_json(entry)}
 
     # ---------------------------------------------------------------- game loop
 

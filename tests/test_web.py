@@ -181,7 +181,7 @@ def test_bots_explain_their_moves_after_the_game():
         assert "id" in bot["journal"][0]["options"][0]["card"]  # full card data for drawing
 
 
-def test_hint_shows_what_the_heuristic_bot_would_do():
+def test_hint_shows_what_a_bot_would_do():
     client = TestClient(app)
     created = client.post("/api/rooms", json={"name": "Alice"}).json()
     code, token = created["code"], created["token"]
@@ -195,10 +195,12 @@ def test_hint_shows_what_the_heuristic_bot_would_do():
 
         ws.send_json({"action": "start"})
         view = receive_until(ws, lambda v: v.get("decision"))
-        ws.send_json({"action": "hint"})
-        while (msg := ws.receive_json())["type"] != "hint":
-            pass
-        assert msg["kind"] == view["decision"]["kind"]
-        offered = {c["id"] for c in view["decision"]["options"]}
-        assert {o["card"]["id"] for o in msg["options"]} == offered
-        assert msg["chosen"] in offered
+        for bot in ("heuristic", "montecarlo"):
+            ws.send_json({"action": "hint", "bot": bot})
+            while (msg := ws.receive_json())["type"] != "hint":
+                pass
+            assert msg["bot"] == bot
+            assert msg["kind"] == view["decision"]["kind"]
+            offered = {c["id"] for c in view["decision"]["options"]}
+            assert {o["card"]["id"] for o in msg["options"]} == offered
+            assert msg["chosen"] in offered

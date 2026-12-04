@@ -36,6 +36,7 @@ src/faraway/
   runner.py                    plays a game with any mix of bots
   cli.py                       play in the terminal (English/German)
   arena.py                     bots against bots, with statistics
+  replay.py                    record games and play them back step by step
   opening.py                   which card is the best first card?
   explain.py                   replay a game and show why the bots chose what they chose
   bots/
@@ -94,6 +95,16 @@ of, and which cards of the row gain how many points from it
 (`points: itself +2.0 · 42 +4.6` – the card is worth little on its own, but
 makes card 42 much better). On the website the same appears after a game:
 `why N` in the terminal, or the **Why?** button next to a bot at the table.
+
+### Watch the bots play
+
+The website has an arena (`/arena`): choose the bots, let them play, and open any
+game – the highest score, the lowest, the closest – to follow it move by move with
+all hands open and the bots' reasons. On your own computer it runs the same way,
+with more CPU cores: `python -m faraway.web`, then http://127.0.0.1:8095/arena.
+
+`/bots` explains how every bot works and shows its all-time statistics, including
+the best game ever. Set `FARAWAY_DATA` to a folder to keep them across restarts.
 
 ## Getting started
 

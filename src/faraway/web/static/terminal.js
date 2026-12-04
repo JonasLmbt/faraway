@@ -214,17 +214,17 @@ const TerminalView = (() => {
     return out;
   }
 
-  // What would the heuristic bot do in my place? (hidden command: hint or tipp)
-  function requestHint() {
+  // What would a bot do in my place? (hidden commands: hint or tipp, hint mc = Monte Carlo)
+  function requestHint(bot) {
     if (!Game.view || !Game.view.decision) return print(t("hint_none"));
     print(dim(t("hint_wait")));
-    Game.hint();
+    Game.hint(/^m/i.test(bot || "") ? "montecarlo" : "heuristic");
   }
 
   function showHint(entry) {
     const d = Game.view && Game.view.decision;
     if (!d || d.kind !== entry.kind) return;
-    const lines = ["", bold(t("hint_title")), ...entryLines(entry)];
+    const lines = ["", bold(t("hint_title")), `  ${t("k_" + entry.bot).split(" – ")[0]}`, ...entryLines(entry)];
     const best = options.findIndex((c) => c.id === entry.chosen);
     if (best >= 0) lines.push("", dim(`→ ${best + 1}`));
     print(...lines);
@@ -329,6 +329,7 @@ const TerminalView = (() => {
       }
       if (home.step === "menu") {
         if (line === "1") return Game.create(home.name).catch((e) => print(t("error", { e: t(e.message) })));
+        if (line === "3") { location.href = "/arena"; return; }
         if (line === "2") { home.step = "code"; return setPrompt(`${t("t_ask_code")} > `); }
         return print(t("t_range", { n: 2 }));
       }
@@ -357,7 +358,7 @@ const TerminalView = (() => {
     if (c === "takeover") return Game.send({ action: "takeover", seat: Number(args[0]) - 1 });
     if (c === "lobby") return Game.send({ action: "lobby" });
     if (c === "why" || c === "warum") return showWhy(v, args);
-    if (c === "hint" || c === "tipp") return requestHint();
+    if (c === "hint" || c === "tipp") return requestHint(args[0]);
     print(t("t_unknown"));
   }
 

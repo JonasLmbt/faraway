@@ -7,3 +7,8 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8095:8095"   # only reachable through nginx on the host
+    volumes:
+      - data:/data              # all-time statistics of the bots
+
+volumes:
+  data:

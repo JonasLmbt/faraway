@@ -17,7 +17,8 @@ Trick 1 – every option is tried in the SAME worlds
 --------------------------------------------------
 Some worlds are simply lucky. If card 12 were tried in lucky worlds and card
 40 in unlucky ones, 12 would look better than it is. In the same worlds, luck
-helps or hurts both, and only the difference between the cards remains.
+helps or hurts both, and only the difference between the cards remains. For the
+same reason the other players make the same random choices for every option.
 
 Trick 2 – clearly worse options are dropped early
 -------------------------------------------------
@@ -52,7 +53,7 @@ from faraway.bots.random_bot import RandomBot
 from faraway.cards import Card, Region, Sanctuary
 from faraway.game import Observation
 
-CHECK_EVERY = 8  # after how many worlds clearly worse options are dropped
+CHECK_EVERY = 16  # after how many worlds clearly worse options are dropped
 FUTURES = 8  # HeuristicBot(futures=…) in the imagined games: rough, but fast
 
 
@@ -82,8 +83,8 @@ def is_clearly_worse(best: list[float], other: list[float]) -> bool:
 class MonteCarloBot:
     """Tries every option in many imagined worlds and takes the best average."""
 
-    def __init__(self, name: str = "MonteCarloBot", simulations: int = 20, seed: int | None = None,
-                 time_limit: float | None = None, shortlist: int | None = 3, explain: bool = False):
+    def __init__(self, name: str = "MonteCarloBot", simulations: int = 80, seed: int | None = None,
+                 time_limit: float | None = None, shortlist: int | None = 4, explain: bool = False):
         """
         simulations: in how many worlds every option is tried (more = stronger, slower).
         seed:        same seed = same imagined worlds (for repeatable games).
@@ -116,10 +117,18 @@ class MonteCarloBot:
     def _decide(self, obs: Observation, kind: str, options: Sequence[Card]) -> Card:
         if len(options) == 1:
             return options[0]
-        results, chosen = self.compare(obs, kind, options, self._candidates(obs, kind, options))
+        entry = self.explain_decision(obs, kind, options)
         if self.explain:
-            self.journal.append(self._journal_entry(obs, kind, results, chosen))
-        return next(card for card in options if card.id == chosen)
+            self.journal.append(entry)
+        return next(card for card in options if card.id == entry["chosen"])
+
+    def explain_decision(self, obs: Observation, kind: str, options: Sequence[Card]) -> dict:
+        """Everything about one decision, best option first (like HeuristicBot.explain_decision).
+
+        Also used for hints: "what would the bot do in MY place?"
+        """
+        results, chosen = self.compare(obs, kind, options, self._candidates(obs, kind, options))
+        return self._journal_entry(obs, kind, results, chosen)
 
     # ------------------------------------------------------------ the heart of the bot
 
@@ -142,7 +151,6 @@ class MonteCarloBot:
         id of the best card.
         """
         me = obs.player_index
-        bots = self._players(obs)
         results: dict[int, list[float]] = {card.id: [] for card in candidates}
         in_the_race = list(candidates)
         start = time.perf_counter()
@@ -150,7 +158,9 @@ class MonteCarloBot:
         for n in range(1, self.simulations + 1):
             # Trick 1: one world, and every option is played in a copy of it.
             world = imagine_world(obs, self.rng, drawn=options if kind == "sanctuary" else ())
+            luck = self.rng.randrange(10**6)
             for card in in_the_race:
+                bots = self._players(obs, luck)  # new players with the same luck for every option
                 scores = play_to_end(copy_state(world), me, kind, card, options, bots)
                 results[card.id].append(scores[me])
 
@@ -167,9 +177,9 @@ class MonteCarloBot:
 
         return results, self._favourite(in_the_race, results).id
 
-    def _players(self, obs: Observation) -> list:
+    def _players(self, obs: Observation, luck: int) -> list:
         """Trick 4: who plays the imagined games – only I think, the others play at random."""
-        return [HeuristicBot(futures=FUTURES) if i == obs.player_index else RandomBot(seed=self.rng.randrange(10**6))
+        return [HeuristicBot(futures=FUTURES) if i == obs.player_index else RandomBot(seed=luck + i)
                 for i in range(len(obs.played))]
 
     @staticmethod

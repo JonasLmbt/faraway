@@ -4,7 +4,7 @@
 
 const TEXTS = {
   en: {
-    title: "Faraway",
+    title: "Faraway", arena: "Arena",
     // cards
     stone: "stone", chimera: "chimera", thistle: "thistle", clue: "clue", night: "night",
     red: "red", green: "green", blue: "blue", yellow: "yellow",
@@ -38,7 +38,7 @@ const TEXTS = {
     not_enough_players: "At least 2 players are needed.", cannot_takeover: "This seat cannot be taken over.",
     error: "Error: {e}", removed: "You were removed from the room.",
     why: "Why?", why_title: "Why did {who} play like that?", why_all: "all",
-    hint_title: "What would the heuristic bot do in your place?",
+    hint_title: "What would the bot do in your place?",
     hint_text: "▶ = its choice. Click a card to take it.",
     hint_none: "There is nothing to decide right now.", hint_wait: "The bot is thinking…",
 
@@ -62,8 +62,8 @@ const TEXTS = {
     // terminal
     t_hint: "Type help for all commands, table to switch to the table view.",
     t_ask_name: "What's your name?",
-    t_menu: "1) Create a new room\r\n  2) Join a room",
-    t_ask_menu: "Choose [1-2]",
+    t_menu: "1) Create a new room\r\n  2) Join a room\r\n  3) Arena: watch bots play",
+    t_ask_menu: "Choose [1-3]",
     t_ask_code: "Room code",
     t_lobby_cmds_host: "Commands: bot TYPE = add a bot (types: {kinds}) · kick N = remove player N · start = start the game",
     bot_kind: "Bot type", unknown_bot: "This bot type is not available.",
@@ -97,7 +97,7 @@ const TEXTS = {
     ].join("\r\n"),
   },
   de: {
-    title: "Faraway",
+    title: "Faraway", arena: "Arena",
     stone: "Stein", chimera: "Chimäre", thistle: "Distel", clue: "Hinweis", night: "Nacht",
     red: "rot", green: "grün", blue: "blau", yellow: "gelb",
     needs: "braucht", per: "pro", points_word: "Punkte", color_set: "Farbsatz",
@@ -129,7 +129,7 @@ const TEXTS = {
     not_enough_players: "Es werden mindestens 2 Spieler gebraucht.", cannot_takeover: "Dieser Platz kann nicht übernommen werden.",
     error: "Fehler: {e}", removed: "Du wurdest aus dem Raum entfernt.",
     why: "Warum?", why_title: "Warum hat {who} so gespielt?", why_all: "alle",
-    hint_title: "Was würde der Heuristik-Bot an deiner Stelle tun?",
+    hint_title: "Was würde der Bot an deiner Stelle tun?",
     hint_text: "▶ = seine Wahl. Klick auf eine Karte, um sie zu nehmen.",
     hint_none: "Gerade gibt es nichts zu entscheiden.", hint_wait: "Der Bot denkt nach…",
 
@@ -152,8 +152,8 @@ const TEXTS = {
     rules_title: "Spielregeln", to_table: "Zur Tischansicht wechseln", to_terminal: "Zur Terminalansicht wechseln",
     t_hint: "Tippe help für alle Befehle, table für die Tischansicht.",
     t_ask_name: "Wie heißt du?",
-    t_menu: "1) Neuen Raum erstellen\r\n  2) Einem Raum beitreten",
-    t_ask_menu: "Wähle [1-2]",
+    t_menu: "1) Neuen Raum erstellen\r\n  2) Einem Raum beitreten\r\n  3) Arena: Bots zuschauen",
+    t_ask_menu: "Wähle [1-3]",
     t_ask_code: "Raumcode",
     t_lobby_cmds_host: "Befehle: bot TYP = Bot hinzufügen (Typen: {kinds}) · kick N = Spieler N entfernen · start = Spiel starten",
     bot_kind: "Bot-Typ", unknown_bot: "Diesen Bot-Typ gibt es nicht.",

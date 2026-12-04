@@ -6,7 +6,7 @@
 //   fn("fatal", code)         the room can't be used (e.g. "room_not_found")
 //   fn("status", text)        connection state
 //   fn("home")                we are not in a room (start screen)
-//   fn("hint", entry)         the heuristic bot's advice for my current decision
+//   fn("hint", entry)         a bot's advice for my current decision
 
 const Game = {
   code: (location.pathname.match(/^\/r\/([A-Za-z]+)/) || [])[1]?.toUpperCase() || null,
@@ -86,9 +86,9 @@ const Game = {
     for (const message of queued) this.send(message);
   },
 
-  // Ask the heuristic bot what it would do in my place (answer: the "hint" event).
-  hint() {
-    if (this.view && this.view.decision) this.send({ action: "hint" });
+  // Ask a bot (heuristic or montecarlo) what it would do in my place (answer: the "hint" event).
+  hint(bot) {
+    if (this.view && this.view.decision) this.send({ action: "hint", bot });
   },
 
   leave() {

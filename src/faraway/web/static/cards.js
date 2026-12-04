@@ -94,5 +94,55 @@ const Cards = (() => {
     return `<span class="chip c-${card.color || "none"}">${num}</span>`;
   }
 
-  return { face, back, chip, icon, swatch };
+  // One decision of a bot: every option, best first, with the parts of its
+  // value and the points it brings to the cards of the tableau.
+  function decision(e, { title = true, clickable = false } = {}) {
+    return `
+      <div class="why-entry">
+        ${title ? `<h3>${t("round")} ${e.round} · ${t("j_" + e.kind)}</h3>` : ""}
+        <p class="why-verdict">${verdict(e, chip)}</p>
+        ${e.options.map((o) => `
+          <div class="why-option ${o.card.id === e.chosen ? "chosen" : ""} ${clickable ? "pick" : ""}" data-pick="${o.card.id}">
+            ${face(o.card, { size: "s" })}
+            <div class="why-total">${o.card.id === e.chosen ? "▶ " : ""}${num(o.total)}</div>
+            <ul class="why-parts">${optionLines(e.kind, o, chip).map((line) => `<li>${line}</li>`).join("")}</ul>
+          </div>`).join("")}
+      </div>`;
+  }
+
+  // All decisions of one bot in a window: seat = {name, journal}; round = null shows every round.
+  function whyHTML(seat, round) {
+    const rounds = [...new Set(seat.journal.map((e) => e.round))];
+    const tabs = [null, ...rounds].map((r) =>
+      `<button class="small ${r === round ? "" : "ghost"}" data-why-round="${r ?? ""}">${r ?? t("why_all")}</button>`).join("");
+    const entries = seat.journal.filter((e) => round === null || e.round === round).map((e) => decision(e)).join("");
+    return `<div class="overlay" id="why"><div class="sheet why">
+        <div class="row"><h2 style="margin:0;flex:1">${esc(t("why_title", { who: seat.name }))}</h2>
+          <button class="ghost small" id="closewhy" aria-label="close">✕</button></div>
+        <p class="why-hint">${esc(t("why_hint"))}</p>
+        <div class="why-tabs">${tabs}</div>
+        ${entries}
+      </div></div>`;
+  }
+
+  function showWhy(seat, round = null) {
+    document.getElementById("why")?.remove();
+    document.body.insertAdjacentHTML("beforeend", whyHTML(seat, round));
+    const el = document.getElementById("why");
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    document.getElementById("closewhy").onclick = () => el.remove();
+    el.querySelectorAll("[data-why-round]").forEach((b) =>
+      (b.onclick = () => showWhy(seat, b.dataset.whyRound ? Number(b.dataset.whyRound) : null)));
+  }
+
+  /** Show a small card big, until the next tap (phones). */
+  function zoom(card) {
+    const overlay = document.createElement("div");
+    overlay.className = "zoom";
+    overlay.append(card.cloneNode(true));
+    overlay.onclick = () => overlay.remove();
+    document.body.append(overlay);
+  }
+
+  return { face, back, chip, icon, swatch, decision, showWhy, zoom };
 })();

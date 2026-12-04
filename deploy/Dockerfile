@@ -14,7 +14,11 @@ COPY src ./src
 
 # cards.py finds cards.xlsx two folders above src/faraway/ -> /app/cards.xlsx
 ENV PYTHONPATH=/app/src \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    FARAWAY_DATA=/data
+
+# The statistics live in a volume (see docker-compose.yml), so they survive a deploy.
+RUN mkdir /data && chown nobody /data
 
 USER nobody
 EXPOSE 8095

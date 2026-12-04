@@ -1,0 +1,114 @@
+/* The arena page (/arena). Cards, sheets and buttons come from style.css. */
+
+body.arena-page { background: #120c08; height: auto; }
+#arena {
+  min-height: 100vh; padding: 64px 16px 32px; display: flex; flex-direction: column; align-items: center; gap: 20px;
+  background: radial-gradient(ellipse 80% 60% at 50% 20%, rgba(255, 196, 120, .16), transparent 70%), linear-gradient(#2b1d13, #120c08);
+}
+#arena .sheet { transform: none; width: min(560px, 100%); }
+#arena .sheet.wide { width: min(900px, 100%); }
+#arena h1, #arena p { margin: 0; }
+#arena .sheet > * + * { margin-top: 16px; }
+.sheet a:where(:not(.button)) { color: var(--accent); }
+#arena .small-text { font-size: .85rem; margin-top: 6px; }
+.corner-link {
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; text-decoration: none;
+  background: rgba(20, 10, 4, .55); color: #f2f2f2; border: 1px solid rgba(255, 225, 190, .35);
+}
+
+.pick-bots { display: grid; gap: 8px; margin-bottom: 8px; }
+.pick-bot { display: flex; gap: 8px; align-items: center; }
+#deals { width: 100%; }
+.runs { list-style: none; margin: 0; padding: 0; }
+#arena .runs a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.runs a:hover b { text-decoration: underline; }
+.back { text-decoration: none; font-weight: 600; }
+.grow { flex: 1; margin: 0; }
+progress { flex: 1; min-width: 120px; accent-color: var(--accent); }
+
+/* tables */
+.scroll { overflow-x: auto; }
+#arena table { width: 100%; border-collapse: collapse; }
+#arena th { text-align: left; font-size: .85rem; color: var(--muted); font-weight: 600; }
+#arena th, #arena td { padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#arena .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sort { background: none; border: 0; padding: 0; color: inherit; font-weight: inherit; }
+.games tr[data-game] { cursor: pointer; }
+.games tr[data-game]:hover { background: var(--paper-2); }
+.games .won { font-weight: 800; }
+label.inline { display: flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
+
+.highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+#arena .highlights > * { display: flex; flex-direction: column; padding: 12px; border-radius: 8px; background: var(--paper-2); text-decoration: none; color: var(--ink); font-size: .85rem; }
+.highlights a:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.highlights b { font-size: 1.25rem; }
+
+/* the page about the bots */
+.how { margin: 0; padding-left: 1.2em; line-height: 1.5; }
+.champion .row-cards { justify-content: flex-start; flex-wrap: wrap; }
+.champion .big { font-size: 2.4rem; line-height: 1; margin-right: 6px; }
+#arena td.won { font-weight: 800; }
+
+/* watching a game */
+.replay { width: min(1500px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; color: #f3e4c4; padding-bottom: 70px; }
+.replay header { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.replay header a { color: inherit; }
+.replay h1 { font-size: 1.3rem; text-align: center; }
+.replay h3 { color: inherit; margin: 0; text-transform: none; letter-spacing: 0; font-size: .85rem; }
+.replay .sheet h2 { margin-top: 18px; }
+.rounds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.rounds button { padding: 5px 12px; }
+.rounds .ghost, .controls .ghost { border-color: rgba(255, 225, 190, .35); }
+/* always the same height, so the rows below don't jump from step to step */
+.middle { min-height: 118px; }
+.table-row { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.seats-grid { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(580px, 100%), 1fr)); gap: 14px; }
+.seat-panel {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border-radius: 16px;
+  background: linear-gradient(180deg, #9a6136, #7a4626); box-shadow: 0 0 0 4px #4b2a14;
+}
+.seat-panel.acting, .seat-panel.winner { box-shadow: 0 0 0 4px #ffd77a; }
+.seat-panel .mat { flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: flex-start; width: 100%; flex: 1; }
+.seat-panel .row-cards { flex: none; }
+.seat-panel .line { display: flex; align-items: center; gap: 10px; margin-top: auto; }
+.replay .card.size-m { --cw: 62px; }
+.replay .card.size-s { --cw: 46px; }
+.replay .card.chosen { box-shadow: 0 0 0 3px #ffd77a, 0 4px 12px rgba(0, 0, 0, .5); }
+.controls {
+  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 40; display: flex; gap: 6px; padding: 8px;
+  border-radius: 14px; background: rgba(20, 12, 6, .92); color: #f3e4c4; box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+}
+.controls button { min-width: 48px; min-height: 40px; }
+#reasons summary { cursor: pointer; font-weight: 700; }
+
+@media (max-width: 760px) {
+  #arena { padding: 60px 10px 24px; }
+  #arena .sheet { padding: 16px; }
+  #arena th, #arena td { padding: 8px 4px; }
+  .rounds { gap: 4px; }
+  .rounds button { padding: 5px 9px; }
+  .seat-panel { padding: 10px 6px; }
+  .seat-panel .mat { padding: 6px; }
+  .seat-panel .card.size-m { --cw: min(62px, calc((100vw - 46px) / 8 - 3px)); }
+  .seat-panel .card.size-s { --cw: 38px; }
+  .seat-panel .row-cards { gap: 3px; }
+  .replay .mat .card:hover { transform: none; }
+}
+
+/* wide screens: one line per player – name, row, sanctuaries, hand – so the
+   rounds of all players stand exactly below each other */
+@media (min-width: 1150px) {
+  .seats-grid { grid-template-columns: 1fr; gap: 12px; }
+  .seat-panel { flex-direction: row; padding: 6px 10px; gap: 10px; }
+  .seat-panel .plaque { width: 132px; flex-wrap: wrap; justify-content: space-between; padding: 5px 10px; }
+  .seat-panel .plaque .pname { flex: 1; }
+  .seat-panel .plaque button { width: 100%; }
+  .seat-panel .plaque .pname { white-space: normal; }
+  .seat-panel .mat { flex-direction: row; align-items: center; gap: 14px; padding: 8px; min-width: 0; }
+  .seat-panel .row-cards { justify-content: flex-start; gap: 4px; }
+  .seat-panel .mat > .row-cards:first-child { width: calc(8 * 64px); }
+  .seat-panel .mat > .row-cards:nth-child(2) { flex: 1; min-width: 0; }
+  .seat-panel .line { margin: 0 0 0 auto; gap: 8px; }
+  .seat-panel .card.size-m { --cw: 60px; }
+  .seat-panel .card.size-s { --cw: 42px; }
+}

@@ -52,6 +52,7 @@ const TableView = (() => {
         <div class="row">
           <button type="submit" id="go">${esc(buttonText)}</button>
           ${withJoin ? `<button type="button" class="ghost" id="tojoin">${t("join")}</button>` : ""}
+          ${withJoin ? `<a class="button ghost" href="/arena">${t("arena")}</a>` : ""}
         </div>
       </form>`);
     const input = root.querySelector("#name");
@@ -181,14 +182,6 @@ const TableView = (() => {
     return "";
   }
 
-  function zoomCard(card) {
-    const overlay = document.createElement("div");
-    overlay.className = "zoom";
-    overlay.append(card.cloneNode(true));
-    overlay.onclick = () => overlay.remove();
-    document.body.append(overlay);
-  }
-
   function renderGame(v) {
     if (v.round !== lastRound) { chosenCard = null; lastRound = v.round; }
     if (lastPhase !== "over" && v.phase === "over") showFinal = true;
@@ -283,7 +276,7 @@ const TableView = (() => {
     root.querySelectorAll("[data-takeover]").forEach((b) =>
       (b.onclick = () => Game.send({ action: "takeover", seat: Number(b.dataset.takeover) })));
     root.querySelectorAll("[data-why]").forEach((b) =>
-      (b.onclick = () => showWhy(v.seats[Number(b.dataset.why)])));
+      (b.onclick = () => Cards.showWhy(v.seats[Number(b.dataset.why)])));
     if (over) {
       // after closing the score sheet, clicking "Game over" opens it again
       const promptEl = root.querySelector(".prompt");
@@ -312,54 +305,12 @@ const TableView = (() => {
       </div></div>`;
   }
 
-  // ------------------------------------------------------------ why did the bot play like that?
-
-  // One decision of a bot: every option, best first, with the parts of its
-  // value and the points it brings to the cards of the tableau.
-  function entryHTML(e, { title = true, clickable = false } = {}) {
-    return `
-      <div class="why-entry">
-        ${title ? `<h3>${t("round")} ${e.round} · ${t("j_" + e.kind)}</h3>` : ""}
-        <p class="why-verdict">${verdict(e, Cards.chip)}</p>
-        ${e.options.map((o) => `
-          <div class="why-option ${o.card.id === e.chosen ? "chosen" : ""} ${clickable ? "pick" : ""}" data-pick="${o.card.id}">
-            ${Cards.face(o.card, { size: "s" })}
-            <div class="why-total">${o.card.id === e.chosen ? "▶ " : ""}${num(o.total)}</div>
-            <ul class="why-parts">${optionLines(e.kind, o, Cards.chip).map((line) => `<li>${line}</li>`).join("")}</ul>
-          </div>`).join("")}
-      </div>`;
-  }
-
-  function whyHTML(seat, round) {
-    const rounds = [...new Set(seat.journal.map((e) => e.round))];
-    const tabs = [null, ...rounds].map((r) =>
-      `<button class="small ${r === round ? "" : "ghost"}" data-why-round="${r ?? ""}">${r ?? t("why_all")}</button>`).join("");
-    const entries = seat.journal.filter((e) => round === null || e.round === round).map((e) => entryHTML(e)).join("");
-    return `<div class="overlay" id="why"><div class="sheet why">
-        <div class="row"><h2 style="margin:0;flex:1">${esc(t("why_title", { who: seat.name }))}</h2>
-          <button class="ghost small" id="closewhy" aria-label="close">✕</button></div>
-        <p class="why-hint">${esc(t("why_hint"))}</p>
-        <div class="why-tabs">${tabs}</div>
-        ${entries}
-      </div></div>`;
-  }
-
-  function showWhy(seat, round = null) {
-    document.getElementById("why")?.remove();
-    document.body.insertAdjacentHTML("beforeend", whyHTML(seat, round));
-    const el = document.getElementById("why");
-    el.onclick = (e) => { if (e.target === el) el.remove(); };
-    document.getElementById("closewhy").onclick = () => el.remove();
-    el.querySelectorAll("[data-why-round]").forEach((b) =>
-      (b.onclick = () => showWhy(seat, b.dataset.whyRound ? Number(b.dataset.whyRound) : null)));
-  }
-
   // ------------------------------------------------------------ hint: what would the bot do in my place?
 
   function requestHint() {
     if (!Game.view || !Game.view.decision) return App.toast(t("hint_none"));
     App.toast(t("hint_wait"));
-    Game.hint();
+    Game.hint(load("hintBot") || "heuristic"); // the bot asked last time
   }
 
   function showHint(entry) {
@@ -369,13 +320,19 @@ const TableView = (() => {
     document.body.insertAdjacentHTML("beforeend", `<div class="overlay" id="hint"><div class="sheet why">
         <div class="row"><h2 style="margin:0;flex:1">${t("hint_title")}</h2>
           <button class="ghost small" id="closehint" aria-label="close">✕</button></div>
+        <div class="why-tabs">${["heuristic", "montecarlo"].map((bot) =>
+          `<button class="small ${bot === entry.bot ? "" : "ghost"}" data-hint-bot="${bot}">${t("k_" + bot).split(" – ")[0]}</button>`).join("")}</div>
         <p class="why-hint">${t("hint_text")}</p>
         <p><b>${t({ play: "p_play", sanctuary: "p_sanct", market: "p_market" }[entry.kind])}</b></p>
-        ${entryHTML(entry, { title: false, clickable: true })}
+        ${Cards.decision(entry, { title: false, clickable: true })}
       </div></div>`);
     const el = document.getElementById("hint");
     el.onclick = (e) => { if (e.target === el) el.remove(); };
     document.getElementById("closehint").onclick = () => el.remove();
+    el.querySelectorAll("[data-hint-bot]").forEach((b) => (b.onclick = () => {
+      save("hintBot", b.dataset.hintBot);
+      requestHint();
+    }));
     el.querySelectorAll("[data-pick]").forEach((row) => (row.onclick = () => {
       const now = Game.view && Game.view.decision;
       el.remove();
@@ -409,7 +366,7 @@ const TableView = (() => {
         else if (type === "fatal") renderMessage(t(data));
         else if (type === "hint" && App.mode === "table") showHint(data);
       });
-      // Hidden shortcuts for advice from the heuristic bot (shown nowhere):
+      // Hidden shortcuts for advice from a bot (shown nowhere):
       //   keyboard: H
       //   phone:    press and hold the instruction at the top for a moment
       document.addEventListener("keydown", (e) => {
@@ -421,7 +378,7 @@ const TableView = (() => {
       // Phone: tap a small card on the table to see it big, tap again to close.
       root.addEventListener("click", (e) => {
         const card = e.target.closest(".mat .card");
-        if (card && matchMedia("(max-width: 520px)").matches) zoomCard(card);
+        if (card && matchMedia("(max-width: 520px)").matches) Cards.zoom(card);
       });
       let holdTimer = null;
       root.addEventListener("pointerdown", (e) => {
